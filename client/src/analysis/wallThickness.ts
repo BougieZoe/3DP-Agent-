@@ -154,13 +154,13 @@ export function sampleWallThickness(
   const triCount = Math.floor(indices.length / 3);
   const samples: WallThicknessSample[] = [];
 
-  // Thin-wall threshold (ASSUMPTION A/B — see effectiveThinWallMm). The label
-  // records whether the value came from the shipped default assumptions
-  // (HEURISTIC) or from a user/sliced-file line width (MEASURED); a default
-  // source is never shown as MEASURED (printSettings.ts doc contract).
+  // Thin-wall threshold (ASSUMPTION A/B — see effectiveThinWallMm). The 2×
+  // line-width rule is empirical, so the derived threshold is ALWAYS labeled
+  // HEURISTIC — a user/sliced-file line width does not make the *rule*
+  // measured. The line width's own source stays in PrintSettings.lineWidthMm
+  // and is never mapped onto this label.
   const thinWallThresholdMm = effectiveThinWallMm(settings, thresholds);
-  const thinWallThresholdLabel: 'HEURISTIC' | 'MEASURED' =
-    (settings?.lineWidthMm.source ?? 'default') === 'default' ? 'HEURISTIC' : 'MEASURED';
+  const thinWallThresholdLabel: 'HEURISTIC' | 'MEASURED' = 'HEURISTIC';
 
   if (triCount < wt.minTriCount) {
     return { samples, minThickness: null, avgThickness: null, p1Thickness: null, p5Thickness: null, p10Thickness: null, medianThickness: null, thinWallCount: 0, thinWallRatio: 0, thinWallPercentage: 0, averageConfidence: 0, thinWallThresholdMm, thinWallThresholdLabel };

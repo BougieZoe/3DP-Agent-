@@ -6,8 +6,9 @@
  * identical to DEFAULT_ANALYSIS_THRESHOLDS.wallThickness.thinWallMm, so
  * omitting settings (or passing DEFAULT_PRINT_SETTINGS) changes no output.
  *
- * When the line-width source is 'default', the derived threshold stays
- * labeled HEURISTIC and must never be shown as MEASURED.
+ * The 2× line-width rule is empirical (ASSUMPTION A), so the derived
+ * threshold is always labeled HEURISTIC — never MEASURED — whatever the
+ * line-width source; that source itself stays in PrintSettings.lineWidthMm.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -105,7 +106,7 @@ describe('sampleWallThickness with optional PrintSettings', () => {
     expect(wide.thinWallCount).toBeGreaterThan(0); // wall < 1.6
   });
 
-  it("threshold stays labeled HEURISTIC when settings.source is 'default'", () => {
+  it('threshold is always labeled HEURISTIC, whatever the line-width source', () => {
     const model = modelOf(createThinPlate(0.4, 30, 30));
     const withDefaults = sampleWallThickness(
       model.positions,
@@ -121,7 +122,9 @@ describe('sampleWallThickness with optional PrintSettings', () => {
     expect(sampleWallThickness(model.positions, model.indices).thinWallThresholdLabel).toBe(
       'HEURISTIC',
     );
-    // User-provided line width is no longer a shipped assumption → MEASURED.
+    // The 2× line-width rule (ASSUMPTION A) is empirical: a user-provided
+    // line width does NOT make the derived threshold MEASURED — only the
+    // line width's own source (kept in PrintSettings.lineWidthMm) is 'user'.
     const wide = sampleWallThickness(
       model.positions,
       model.indices,
@@ -131,6 +134,6 @@ describe('sampleWallThickness with optional PrintSettings', () => {
       undefined,
       USER_LINE_WIDTH_08,
     );
-    expect(wide.thinWallThresholdLabel).toBe('MEASURED');
+    expect(wide.thinWallThresholdLabel).toBe('HEURISTIC');
   });
 });
