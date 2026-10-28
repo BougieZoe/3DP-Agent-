@@ -3,6 +3,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 import { type Confidence, type WallThicknessSample } from './types';
 import { getThresholds, DEFAULT_ANALYSIS_THRESHOLDS, type AnalysisThresholds } from './thresholds';
 import { type GeometryGraph } from './geometryGraph';
+import type { PrintSettings } from '@shared/domain/printSettings';
 
 /**
  * Ray budget = bounding-box diagonal × this factor.
@@ -19,6 +20,31 @@ import { type GeometryGraph } from './geometryGraph';
  * DEFAULT_ANALYSIS_THRESHOLDS.wallThickness.rayDistanceDiagonalFactor.
  */
 export const MAX_RAY_DIST_DIAGONAL_FACTOR = DEFAULT_ANALYSIS_THRESHOLDS.wallThickness.rayDistanceDiagonalFactor;
+
+/**
+ * Effective thin-wall threshold (mm).
+ *
+ * ASSUMPTION A (thin-wall rule, see shared/domain/printSettings.ts): the
+ * threshold is 2 × line width — the "~2×" factor comes from the in-repo rule
+ * "thin walls below ~2x nozzle diameter print poorly" and the same 2× rule
+ * implemented for construction extrusion. Line width substitutes for nozzle
+ * diameter because the extruded bead width is what the geometry is compared
+ * against.
+ *
+ * ASSUMPTION B (default line width): at defaults, 2 × 0.4 = 0.8 mm —
+ * byte-identical to today's thresholds.wallThickness.thinWallMm, so omitting
+ * `settings` (or passing DEFAULT_PRINT_SETTINGS) changes no output.
+ *
+ * When `settings` is omitted the shipped threshold value is used directly so
+ * threshold overrides via getThresholds() keep working exactly as before.
+ */
+export function effectiveThinWallMm(
+  settings?: PrintSettings,
+  thresholds: AnalysisThresholds = getThresholds(),
+): number {
+  if (settings) return 2 * settings.lineWidthMm.value;
+  return thresholds.wallThickness.thinWallMm;
+}
 
 function boundingBoxDiagonal(positions: Float32Array, graph?: GeometryGraph | null): number {
   if (graph) return graph.boundingBoxDiagonal;
@@ -107,6 +133,7 @@ export function sampleWallThickness(
   maxRayDist?: number,
   thresholds: AnalysisThresholds = getThresholds(),
   graph?: GeometryGraph | null,
+  settings?: PrintSettings,
 ): {
   samples: WallThicknessSample[];
   minThickness: number | null;
@@ -119,14 +146,24 @@ export function sampleWallThickness(
   thinWallRatio: number;
   thinWallPercentage: number;
   averageConfidence: number;
+  thinWallThresholdMm: number;
+  thinWallThresholdLabel: 'HEURISTIC' | 'MEASURED';
 } {
   const wt = thresholds.wallThickness;
   const maxSampleCount = maxSamples ?? wt.maxSamples;
   const triCount = Math.floor(indices.length / 3);
   const samples: WallThicknessSample[] = [];
 
+  // Thin-wall threshold (ASSUMPTION A/B — see effectiveThinWallMm). The label
+  // records whether the value came from the shipped default assumptions
+  // (HEURISTIC) or from a user/sliced-file line width (MEASURED); a default
+  // source is never shown as MEASURED (printSettings.ts doc contract).
+  const thinWallThresholdMm = effectiveThinWallMm(settings, thresholds);
+  const thinWallThresholdLabel: 'HEURISTIC' | 'MEASURED' =
+    (settings?.lineWidthMm.source ?? 'default') === 'default' ? 'HEURISTIC' : 'MEASURED';
+
   if (triCount < wt.minTriCount) {
-    return { samples, minThickness: null, avgThickness: null, p1Thickness: null, p5Thickness: null, p10Thickness: null, medianThickness: null, thinWallCount: 0, thinWallRatio: 0, thinWallPercentage: 0, averageConfidence: 0 };
+    return { samples, minThickness: null, avgThickness: null, p1Thickness: null, p5Thickness: null, p10Thickness: null, medianThickness: null, thinWallCount: 0, thinWallRatio: 0, thinWallPercentage: 0, averageConfidence: 0, thinWallThresholdMm, thinWallThresholdLabel };
   }
 
   // Scale-aware ray budget (see MAX_RAY_DIST_DIAGONAL_FACTOR). Callers that
@@ -215,7 +252,7 @@ export function sampleWallThickness(
   const p10Thickness = validSamples.length > 0 ? percentile(sorted, wt.percentiles.p10) : null;
   const medianThickness = validSamples.length > 0 ? percentile(sorted, wt.percentiles.median) : null;
 
-  const thinWallCount = validSamples.filter(s => s.thickness < wt.thinWallMm).length;
+  const thinWallCount = validSamples.filter(s => s.thickness < thinWallThresholdMm).length;
   const thinWallRatio = validSamples.length > 0 ? (thinWallCount / validSamples.length) : 0;
   const thinWallPercentage = thinWallRatio * 100;
 
@@ -223,5 +260,5 @@ export function sampleWallThickness(
     ? validSamples.reduce((sum, s) => sum + s.confidence, 0) / validSamples.length
     : 0;
 
-  return { samples, minThickness, avgThickness, p1Thickness, p5Thickness, p10Thickness, medianThickness, thinWallCount, thinWallRatio, thinWallPercentage, averageConfidence };
+  return { samples, minThickness, avgThickness, p1Thickness, p5Thickness, p10Thickness, medianThickness, thinWallCount, thinWallRatio, thinWallPercentage, averageConfidence, thinWallThresholdMm, thinWallThresholdLabel };
 }
