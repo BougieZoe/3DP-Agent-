@@ -320,6 +320,68 @@ describe('createAdapterChain', () => {
     await expect(chain.submit({ prompt: 'cube' })).rejects.toThrow(/no generator adapter/);
   });
 
+  /** Adapter whose poll returns a scripted sequence, then repeats the last step. */
+  function scripted(id: string, steps: Array<'running' | 'failed'>, code = 'generation-failed') {
+    const counts = { submits: 0, polls: 0 };
+    const adapter = {
+      id,
+      isAvailable: async () => true,
+      submit: async () => {
+        counts.submits += 1;
+        return { id: `${id}-job-${counts.submits}`, provider: id };
+      },
+      poll: async () => {
+        const step = steps[Math.min(counts.polls, steps.length - 1)];
+        counts.polls += 1;
+        return step === 'failed'
+          ? { status: 'failed' as const, code, reason: 'engine refused' }
+          : { status: 'running' as const };
+      },
+    };
+    return { adapter, counts };
+  }
+
+  it('replays the request downstream when the owning adapter fails', async () => {
+    const primary = scripted('primary', ['failed']);
+    const secondary = scripted('secondary', ['running']);
+    const chain = createAdapterChain([primary.adapter, secondary.adapter]);
+
+    const job = await chain.submit({ prompt: 'cube' });
+    expect(job.id).toBe('primary-job-1');
+
+    expect((await chain.poll(job)).status).toBe('queued');
+    expect(secondary.counts.submits).toBe(1);
+
+    expect((await chain.poll(job)).status).toBe('running');
+    expect(secondary.counts.polls).toBe(1);
+    expect(primary.counts.polls).toBe(1);
+  });
+
+  it('replays at most once so a double failure surfaces', async () => {
+    const primary = scripted('primary', ['failed']);
+    const secondary = scripted('secondary', ['failed']);
+    const chain = createAdapterChain([primary.adapter, secondary.adapter]);
+
+    const job = await chain.submit({ prompt: 'cube' });
+    expect((await chain.poll(job)).status).toBe('queued');
+
+    const second = await chain.poll(job);
+    expect(second.status).toBe('failed');
+    expect(secondary.counts.submits).toBe(1);
+  });
+
+  it('never replays a cancellation', async () => {
+    const primary = scripted('primary', ['failed'], 'cancelled');
+    const secondary = scripted('secondary', ['running']);
+    const chain = createAdapterChain([primary.adapter, secondary.adapter]);
+
+    const job = await chain.submit({ prompt: 'cube' });
+    const state = await chain.poll(job);
+
+    expect(state.status).toBe('failed');
+    expect(secondary.counts.submits).toBe(0);
+  });
+
   it('rejects polling a job it never submitted', async () => {
     const chain = createAdapterChain([stubAdapter('a', true)]);
     await expect(chain.poll({ id: 'ghost-job', provider: 'a' })).rejects.toThrow(/not submitted/);
