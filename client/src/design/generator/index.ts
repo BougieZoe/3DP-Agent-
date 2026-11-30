@@ -3,6 +3,8 @@ import { createLocalBridgeAdapter } from './localBridge';
 import { createRemoteProxyAdapter } from './remoteProxy';
 import { createTripoAdapter } from './tripo';
 import { createMockMeshAdapter } from './mock';
+import { createContractAdapter } from './contractAdapter';
+import { createAdapterChain } from './adapterChain';
 import type {
   GeneratorAdapter,
   GeneratorJob,
@@ -21,6 +23,8 @@ export {
   createRemoteProxyAdapter,
   createTripoAdapter,
   createMockMeshAdapter,
+  createContractAdapter,
+  createAdapterChain,
   DEFAULT_GENERATE_TIMEOUT_MS,
 };
 export type {

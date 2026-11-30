@@ -23,7 +23,8 @@ import {
   Square,
   Wand2,
 } from "lucide-react";
-import { createLocalBridgeAdapter, generateDesign } from "@/design/generator";
+import { createAdapterChain, createContractAdapter, createLocalBridgeAdapter, generateDesign } from "@/design/generator";
+import { cadClient } from "@/lib/cadClient";
 import { parseSTL } from "@/lib/stlParser";
 import { formatVolume } from "@/lib/volumeDisplay";
 import type { UnifiedAnalysis } from "@/analysis";
@@ -616,6 +617,46 @@ function buildGenerationError(
   }
 }
 
+/* ─── Engine availability ───
+   Asked through the capability contract rather than the legacy bridge endpoint:
+   the registry is the contract's own answer to "can this box generate", and it
+   reports the engine version that will actually run the job. */
+async function probeEngine(): Promise<boolean> {
+  try {
+    const capabilities = await cadClient.listCapabilities();
+    const descriptor = capabilities.find((c) => c.id === 'cad.generate.step');
+    return descriptor?.availability.status === 'available';
+  } catch {
+    return false;
+  }
+}
+
+/* ─── Generator chain ───
+   Contract first, local bridge second. Selection happens at submit time inside
+   the chain, so a box without the v1 gateway keeps working unchanged. */
+interface GeneratorChainOptions {
+  generatorSource?: string;
+  llmCandidates?: ReturnType<typeof buildLlmCandidates>;
+}
+
+function createGeneratorChain(
+  options: GeneratorChainOptions,
+  onContract: (adapter: ReturnType<typeof createContractAdapter>) => void,
+) {
+  const contract = createContractAdapter({
+    generatorSource: options.generatorSource,
+    ...(options.llmCandidates && options.llmCandidates.length > 0
+      ? {
+          engineConfig: {
+            llmCandidates: options.llmCandidates as unknown as Record<string, unknown>[],
+          },
+        }
+      : {}),
+  });
+  onContract(contract);
+  return createAdapterChain([contract, createLocalBridgeAdapter(options)]);
+}
+
 /* ─── Bridge health poller ───
    Surfaces whether the generation engine is reachable, so a missing local
    server (or unreachable hosted service) is visible before the user clicks
@@ -625,13 +666,8 @@ function useCADBridgeHealth(intervalMs = 15_000) {
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
-      try {
-        const res = await fetch('/api/cad/generate/health', { method: 'GET' });
-        const body = (await res.json()) as { ready?: boolean };
-        if (!cancelled) setState(res.ok && body.ready === true ? 'online' : 'offline');
-      } catch {
-        if (!cancelled) setState('offline');
-      }
+      const online = await probeEngine();
+      if (!cancelled) setState(online ? 'online' : 'offline');
     };
     check();
     const id = setInterval(check, intervalMs);
@@ -692,6 +728,8 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
   const startTs = useRef(0);
   const stageTs = useRef<Record<string, number>>({});
   const stlBytesRef = useRef<ArrayBuffer | null>(null);
+  /** Contract job backing the current model; kept so STEP re-reads stay on v1. */
+  const contractAdapterRef = useRef<ReturnType<typeof createContractAdapter> | null>(null);
   const templateSourceRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   // Generation sequence — bumped by every generate/regen entry point. Stale
@@ -783,7 +821,7 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
 
     try {
       mark('bridge', 'running');
-      const avail = await fetch('/api/cad/generate/health').then(r => r.json()).then(d => d.ready === true).catch(() => false);
+      const avail = await probeEngine();
       if (!avail) {
         mark('bridge', 'error');
         const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
@@ -805,16 +843,14 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
         quality = 'FALLBACK';
         templateSourceRef.current = fallback.source;
         setSourceVersion(v => v + 1);
-        const adapter = createLocalBridgeAdapter({ generatorSource: fallback.source });
+        const adapter = createGeneratorChain({ generatorSource: fallback.source }, (a) => { contractAdapterRef.current = a; });
         outcome = await generateDesign({ prompt: p, timeoutMs: CAD_GENERATE_TIMEOUT_MS, baseModel, signal: ac.signal }, adapter);
         if (outcome.ok) setLlmInfo(`Template: ${fallback.matched}`);
       } else {
         const llmCandidates = buildLlmCandidates();
         if (llmCandidates.length > 0) {
           mark('llm', 'running', `calling ${llmCandidates.map((c) => c.model).join(' → ')}`);
-          const adapter = createLocalBridgeAdapter({
-            llmCandidates,
-          });
+          const adapter = createGeneratorChain({ llmCandidates }, (a) => { contractAdapterRef.current = a; });
           outcome = await generateDesign({ prompt: p, timeoutMs: CAD_GENERATE_TIMEOUT_MS, baseModel, signal: ac.signal }, adapter);
         } else {
           outcome = null;
@@ -1253,7 +1289,27 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
     }
   };
 
-  const downloadSTEP = () => {
+  const downloadSTEP = async () => {
+    const jobId = contractAdapterRef.current?.lastJobId() ?? null;
+    if (jobId) {
+      try {
+        const job = await cadClient.getJob(jobId);
+        const step = job.outputs.find((ref) => ref.format === 'step-ap214');
+        if (!step) {
+          console.warn('[CADStudio] contract job carries no STEP artifact:', jobId);
+        } else {
+          const bytes = await cadClient.readArtifact(step);
+          downloadBlob(
+            `cad-model.step`,
+            new Blob([bytes], { type: 'application/step' }),
+          );
+          return;
+        }
+      } catch (err) {
+        console.error('[CADStudio] STEP download via contract failed:', err);
+      }
+    }
+    // Legacy bridge jobs are addressed by run id, not by the contract.
     if (!requestId) return;
     fetch(`/api/cad/generate/${requestId}/step`)
       .then((res) => {
