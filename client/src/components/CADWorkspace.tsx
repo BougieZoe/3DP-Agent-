@@ -276,6 +276,12 @@ function verdictBg(verdict: string): string {
 
 /* ─── 3D Preview ─── */
 
+// Only creases sharper than ~60° are stroked. Round bores are tessellated into
+// shallow facets, so this picks out hole rims, fillets and the silhouette while
+// ignoring the triangulation itself.
+const PREVIEW_OUTLINE_ANGLE = Math.PI / 3;
+const PREVIEW_OUTLINE_NAME = "__previewOutline";
+
 const PreviewMesh = memo(function PreviewMesh({ geometry, preset, fitKey }: { geometry: THREE.BufferGeometry | null; preset: CADMaterialPreset; fitKey: number }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const { camera } = useThree();
@@ -334,8 +340,37 @@ const PreviewMesh = memo(function PreviewMesh({ geometry, preset, fitKey }: { ge
     mat.needsUpdate = true;
     const m = new THREE.Mesh(geometry, mat);
     m.castShadow = true;
+
+    // Outline overlay, parented to the mesh so it inherits the re-centering
+    // transform applied below instead of drifting on its own.
+    const outline = new THREE.LineSegments(
+      new THREE.EdgesGeometry(geometry, PREVIEW_OUTLINE_ANGLE),
+      new THREE.LineBasicMaterial({
+        color: COLORS.cadViewport.ambient,
+        transparent: true,
+        // 0.6 measured at only +11/255 luminance over an 1px stroke, which reads
+        // as noise at fit-view zoom. 0.95 keeps the same pixel footprint while
+        // lifting contrast ~56%, so rims stay legible without glowing.
+        opacity: 0.95,
+      }),
+    );
+    outline.name = PREVIEW_OUTLINE_NAME;
+    outline.raycast = () => {}; // pointer picking stays on the solid body
+    m.add(outline);
     return m;
   }, [geometry, preset]);
+
+  // The outline owns GPU resources that the shared geometry/material do not, so
+  // release them together with the mesh they hang off.
+  useEffect(() => {
+    if (!mesh) return;
+    return () => {
+      const outline = mesh.getObjectByName(PREVIEW_OUTLINE_NAME) as THREE.LineSegments | null;
+      if (!outline) return;
+      outline.geometry.dispose();
+      (outline.material as THREE.Material).dispose();
+    };
+  }, [mesh]);
 
   if (!mesh) return null;
   return <primitive ref={meshRef} object={mesh} />;
