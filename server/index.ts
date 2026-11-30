@@ -174,6 +174,11 @@ export function createApp() {
     // mounted at all when bridges are explicitly enabled.
     app.use("/api/cad/generate", ...amdProxy, createCadBridgeRouter());
 
+    // CAD capability contract v1: versioned, job-based surface layered on top
+    // of the same legacy bridge. Mounted under the identical loopback + token
+    // guards as /api/cad/generate — it is not a second, weaker entry point.
+    app.use("/api/cad/v1", ...amdProxy, createCadGatewayRouter());
+
     // Mesh post-processing bridge: STL → diagnostics / repair / decimate.
     app.use("/api/mesh/process", ...amdProxy, createMeshProcessRouter());
     app.use("/api/mesh/thicken", ...amdProxy, createMeshThickenRouter());
