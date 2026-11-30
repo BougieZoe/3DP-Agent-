@@ -4,6 +4,7 @@ import { appendFile, mkdir } from "node:fs/promises";
 import path from "path";
 import { currentDir as __dirname } from "./currentDir";
 import { createCadBridgeRouter } from "./cadBridge";
+import { createCadGatewayRouter } from "./cadGateway";
 import { createMeshProcessRouter } from "./meshProcess";
 import { createMeshThickenRouter } from "./meshThicken";
 import { createSlicerRouter } from "./slicerRouter";
