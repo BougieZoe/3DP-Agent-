@@ -13,7 +13,8 @@ export default defineConfig({
     setupFiles: ['./vitest.setup.ts'],
     include: ['**/*.test.ts', '**/*.test.tsx'],
     // mcp/notion ships its own runner (node --test); root vitest must not collect it.
-    exclude: ['**/node_modules/**', 'mcp/**'],
+    // temp/ holds local scratch scripts (gitignored) that are not part of the suite.
+    exclude: ['**/node_modules/**', 'mcp/**', 'temp/**'],
   },
   resolve: {
     alias: {
