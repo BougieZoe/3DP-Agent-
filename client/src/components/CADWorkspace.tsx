@@ -326,6 +326,12 @@ const PreviewMesh = memo(function PreviewMesh({ geometry, preset, fitKey }: { ge
   const mesh = useMemo(() => {
     if (!geometry) return null;
     const mat = createCADMaterial(preset);
+    // The STL parser dedupes vertices so analysis gets a watertight topology, so
+    // runCadAnalysis()'s computeVertexNormals() averages normals across hole
+    // rims and bores read as solid. Flat shading uses face normals instead and
+    // keeps bores, fillets and sharp edges legible.
+    mat.flatShading = true;
+    mat.needsUpdate = true;
     const m = new THREE.Mesh(geometry, mat);
     m.castShadow = true;
     return m;
@@ -827,8 +833,8 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
         const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
         throw new Error(
           isLocal
-            ? 'CAD bridge not available — start the local engine first (pnpm dev:server) on port 3001.'
-            : 'CAD generation runs in the desktop app (it needs the 3D engine on your computer). The web version handles STL analysis — download 3DP Agent for Mac to generate parts.'
+            ? 'CAD bridge not available — start the local engine first (pnpm dev:server, port 8888).'
+            : 'No CAD engine reachable. Generation needs the engine on this machine — start it with `pnpm dev:server`, or use 3DP Agent for Mac. Without it, only STL analysis works.'
         );
       }
       mark('bridge', 'done');
@@ -914,7 +920,7 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
       setAnalysis(unified);
       setConfidenceReport(gate);
       setGateIssues(issues);
-      setCadRunHistory(prev => [...prev, {
+      setCadRunHistory(prev => [...prev.filter(r => r.prompt !== p), {
         id: outcome.result.generatedModel!.id,
         prompt: p,
         timestamp: new Date().toISOString(),
@@ -1678,11 +1684,11 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
               </button>
             )}
           </div>
-          {/* On the web (no local engine), tell users CAD generation is desktop-only —
-              better than a scary red error after they click Generate. */}
-          {!window.desktop?.isDesktop && (
+          {/* Only claim "desktop only" once the engine probe actually failed —
+              on a web build that reaches a local engine, generation does work. */}
+          {!window.desktop?.isDesktop && bridgeState === 'offline' && (
             <div className="mt-3 text-[11px] font-mono text-muted-foreground/40 leading-relaxed">
-              ⚠ CAD generation runs in the desktop app. The web version analyzes STL only — get 3DP Agent for Mac to generate parts.
+              ⚠ No CAD engine reachable. Generation needs the engine on this machine — start it with `pnpm dev:server`, or use 3DP Agent for Mac. Without it, only STL analysis works.
             </div>
           )}
         </div>
