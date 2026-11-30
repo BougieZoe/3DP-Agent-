@@ -48,7 +48,7 @@ integrity and lifetime metadata:
 
 ```text
 role        primary | sidecar
-format      step-ap214 | binary-stl | ascii-stl | gltf-binary | 3mf | gcode
+format      step-ap214 | binary-stl | ascii-stl | gltf-binary | 3mf | gcode | json-report
 units       mm
 location    ArtifactTransport
 sizeBytes   integer
@@ -77,6 +77,11 @@ Design constraints enforced by `validateArtifactRef`:
 Derived formats (`binary-stl`, `gltf-binary`, `3mf`, `gcode`) are tessellations.
 `step-ap214` is the only re-editable source. Use `isEditableArtifact` rather
 than comparing format strings at call sites.
+
+`json-report` carries structured findings rather than geometry, so `units` is
+not meaningful for it and it must never be fed back into an edit. It exists so
+analysis capabilities such as `cad.analyze.printability` can declare a real
+output instead of an empty `produces` list.
 
 ## 4. Jobs
 

@@ -154,7 +154,7 @@ const REGISTRY: RegistryEntry[] = [
     version: '1.0.0',
     summary: 'Run manufacturability analysis over a mesh and return structured findings.',
     mode: 'sync',
-    produces: [],
+    produces: ['json-report'],
     consumes: ['binary-stl', 'ascii-stl', '3mf'],
     engineName: 'occt',
   },

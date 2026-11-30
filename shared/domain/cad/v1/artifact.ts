@@ -73,7 +73,13 @@ export type ArtifactFormat =
   | 'ascii-stl'
   | 'gltf-binary'
   | '3mf'
-  | 'gcode';
+  | 'gcode'
+  /**
+   * Structured, non-geometric findings (e.g. manufacturability analysis).
+   * Consumers must not treat `units` as meaningful for this format, and the
+   * payload must never be fed back into an edit.
+   */
+  | 'json-report';
 
 export type ArtifactRetention = 'job-scoped' | 'session' | 'persistent';
 
