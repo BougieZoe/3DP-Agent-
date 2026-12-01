@@ -17,6 +17,17 @@ pick_node() {
     echo "${NODE_BIN}"
     return
   fi
+  # Prefer nvm node: it is signed with a Developer ID that macOS accepts for
+  # ad-hoc native addons, and it has been stable on the full suite. Homebrew
+  # node also loads the addons but occasionally loses a tinypool worker.
+  # Newest installed nvm version wins; nothing is hardcoded to a version number.
+  local nvm_node
+  for nvm_node in $(ls -d "${HOME}"/.nvm/versions/node/*/bin/node 2>/dev/null | sort -V -r); do
+    if [[ -x "${nvm_node}" ]]; then
+      echo "${nvm_node}"
+      return
+    fi
+  done
   for candidate in /opt/homebrew/bin/node /usr/local/bin/node; do
     if [[ -x "${candidate}" ]]; then
       echo "${candidate}"
@@ -27,6 +38,6 @@ pick_node() {
 }
 
 NODE="$(pick_node)"
-echo "[test-local] node: ${NODE} ($("${NODE}" -p 'process.architecture ? process.arch : ""'))"
+echo "[test-local] node: ${NODE} ($("${NODE}" -p 'process.arch'))"
 
 exec "${NODE}" ./node_modules/vitest/vitest.mjs run "$@"
