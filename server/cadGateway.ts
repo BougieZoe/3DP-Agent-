@@ -25,7 +25,14 @@ import {
   validateDescriptor,
 } from '../shared/domain/cad/v1';
 import { buildArtifactUrl, getArtifactStore } from './cadArtifactStore';
-import { getCapability, listCapabilities } from './cadRegistry';
+import {
+  checkInputSize,
+  checkOutputSize,
+  describeBudget,
+  engineDeadlineMs,
+  measureInputBytes,
+} from './cadLimits';
+import { CAD_LIMITS, getCapability, listCapabilities } from './cadRegistry';
 import { cancelJob, findArtifact, getJob, submitJob } from './cadJobs';
 
 /** Identity recorded when the legacy bridge produced the artifact. */
@@ -214,7 +221,10 @@ async function callLegacyBridge(
 
 export function createCadGatewayRouter(): Router {
   const router = Router();
-  router.use(express.json({ limit: '2mb' }));
+  // The parser ceiling is derived from the budget the registry advertises, so a
+  // body too large to parse is rejected for the same reason a body too large to
+  // forward is: it exceeds the capability's declared inputBytes.
+  router.use(express.json({ limit: CAD_LIMITS.inputBytes }));
 
   // Version gate: every request must target a supported contract version.
   router.use((req: Request, res: Response, next: () => void) => {
@@ -274,6 +284,19 @@ export function createCadGatewayRouter(): Router {
       return;
     }
 
+    const inputViolation = checkInputSize(descriptor.limits, measureInputBytes(engineBody));
+    if (inputViolation) {
+      sendError(
+        res,
+        413,
+        makeCadError('RESOURCE_LIMIT_EXCEEDED', inputViolation.message, {
+          ...inputViolation.details,
+          budget: describeBudget(descriptor.limits),
+        }),
+      );
+      return;
+    }
+
     // Narrowed once here: the executor closure below outlives this scope.
     const engineVersion: string = descriptor.availability.engineVersion;
 
@@ -292,12 +315,20 @@ export function createCadGatewayRouter(): Router {
       input: engineBody,
       executor: async (_record, report) => {
         report({ stage: 'authoring', percent: 20 });
-        const payload = await callLegacyBridge('', engineBody, 600_000);
+        const payload = await callLegacyBridge(
+          '',
+          engineBody,
+          engineDeadlineMs(descriptor.limits),
+        );
         report({ stage: 'meshing', percent: 80 });
         const outputs = await toArtifactRefs(payload);
         if (outputs.length === 0) {
           throw new Error('legacy bridge produced no convertible artifact');
         }
+        // Checked before the job is marked succeeded: an over-budget artifact
+        // set must fail the record, never reach the caller as a result.
+        const outputViolation = checkOutputSize(descriptor.limits, outputs);
+        if (outputViolation) throw outputViolation;
         return {
           outputs,
           engine: {
@@ -346,6 +377,19 @@ export function createCadGatewayRouter(): Router {
       return;
     }
 
+    const inputViolation = checkInputSize(descriptor.limits, measureInputBytes(engineBody));
+    if (inputViolation) {
+      sendError(
+        res,
+        413,
+        makeCadError('RESOURCE_LIMIT_EXCEEDED', inputViolation.message, {
+          ...inputViolation.details,
+          budget: describeBudget(descriptor.limits),
+        }),
+      );
+      return;
+    }
+
     const engineVersion: string = descriptor.availability.engineVersion;
 
     const accepted = submitJob({
@@ -371,13 +415,15 @@ export function createCadGatewayRouter(): Router {
               ? { llmCandidates: engineBody.llmCandidates }
               : {}),
           },
-          600_000,
+          engineDeadlineMs(descriptor.limits),
         );
         report({ stage: 'meshing', percent: 80 });
         const outputs = await toArtifactRefs(payload);
         if (outputs.length === 0) {
           throw new Error('legacy bridge produced no convertible artifact');
         }
+        const outputViolation = checkOutputSize(descriptor.limits, outputs);
+        if (outputViolation) throw outputViolation;
         return {
           outputs,
           engine: {

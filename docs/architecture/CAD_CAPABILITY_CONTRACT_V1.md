@@ -168,9 +168,22 @@ runs. Current values, mirrored in `CapabilityLimits`:
 | Output bytes | 100 MB | `ulimit -f` |
 
 `ulimit` is per-process and per-uid, does not survive a child re-exec that drops
-limits, and cannot express memory bandwidth or GPU budgets. The outer request
-timeout and the artifact size check in the gateway are the second line of
-defence.
+limits, and cannot express memory bandwidth or GPU budgets. The gateway therefore
+spends the advertised budget itself, in `server/cadLimits.ts`:
+
+| Budget field | Checked at | Effect |
+| --- | --- | --- |
+| `inputBytes` | before a job exists | `413 RESOURCE_LIMIT_EXCEEDED`, with the budget echoed in `details` |
+| `cpuSeconds` | engine call deadline | wall-clock deadline derived from the CPU budget (floor 1 s) |
+| `outputBytes` | after artifacts are published, before `succeeded` | job fails with `RESOURCE_LIMIT_EXCEEDED` |
+| `memoryMiB` | not re-checked | mirrors the sandbox ceiling; one source of truth, see `CAD_LIMITS` |
+
+`cpuSeconds` is a CPU budget while the deadline is wall clock. Using one as the
+other is the conservative direction: the deadline expires before the CPU budget
+can be exhausted, so an engine can never run longer than its descriptor claims.
+The JSON parser ceiling is derived from `CAD_LIMITS.inputBytes` so a body that is
+too large to parse and a body that is too large to forward fail for the same
+reason.
 
 ## 9. Out of scope for v1
 
@@ -192,8 +205,10 @@ All four are additive and reserved for v1.x without breaking this contract.
 | Artifact addressing | implemented with config gate | content-addressed store; STEP/STL publish as `remote` when an https origin is configured, otherwise STEP degrades to `local` + `devOnly` |
 | `cad.generate.step` | implemented via legacy adapter | folds `/api/cad/generate` into a job |
 | `cad.edit.step` | implemented via legacy adapter | folds `/api/cad/generate/edit` into a job |
-| `cad.analyze.printability` | declared, not routed | descriptor only |
-| `cad.mesh.convert` | declared, not routed | descriptor only |
+| `cad.analyze.printability` | declared, not routed | descriptor published, discovery reports `unavailable` with the real reason, so `isUsable` is false |
+| `cad.mesh.convert` | declared, not routed | same as above; no executor exists in v1 |
+| Limit enforcement | implemented | `server/cadLimits.ts`; input, deadline and output budgets are enforced, see §8 |
+| Artifact pruning | implemented | `prune()` runs on a 10-minute timer in `server/index.ts`, unref'd so it never pins the process |
 | Client SDK | implemented | `client/src/lib/cadClient.ts` is the only CAD transport in the UI |
 | UI adoption | implemented | `contractAdapter` + `adapterChain`; contract preferred, legacy bridge as fallback |
 | Job durability | not implemented | jobs are lost on restart; see §9 |
@@ -261,8 +276,9 @@ browser payload.
    adapter resolves this; the v1 contract never exposes that split.
 3. **Cancellation is cooperative.** In-flight Python execution is not interrupted; the
    job is marked `cancelled` and its outputs are dropped.
-4. **Store retention is not yet scheduled.** `prune()` exists and is tested, but nothing
-   calls it on a timer; expiry is enforced on read.
+4. **Store retention is scheduled but coarse.** `prune()` runs every 10 minutes, which is
+   shorter than the shortest TTL, so an expired payload is never served; expiry is still
+   also enforced on read.
 5. **STEP re-read targets the most recent job.** `downloadSTEP()` reads the STEP artifact
    of the last contract job. A failed re-read falls back to the run-scoped legacy endpoint
    and never fabricates a file.

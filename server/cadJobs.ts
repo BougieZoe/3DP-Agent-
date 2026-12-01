@@ -20,11 +20,13 @@ import type {
   JobState,
 } from '../shared/domain/cad/v1';
 import {
+  CAD_ERROR_CODES,
   applyProgress,
   canTransition,
   isTerminal,
   makeCadError,
 } from '../shared/domain/cad/v1';
+import type { CadErrorCode } from '../shared/domain/cad/v1';
 
 /** Default retention for a finished job before its outputs are dropped. */
 const DEFAULT_RETENTION_MS = 30 * 60 * 1000;
@@ -187,8 +189,9 @@ export function submitJob(options: SubmitOptions): JobAccepted {
         ...latest,
         state: 'failed',
         error: makeCadError(
-          'ENGINE_FAILED',
+          contractCodeOf(err),
           err instanceof Error ? err.message : String(err),
+          detailsOf(err),
         ),
         updatedAt: nowIso(),
       });
@@ -219,6 +222,29 @@ export function getJob(jobId: string): JobRecord | null {
     return expired;
   }
   return record;
+}
+
+/**
+ * Contract code an executor attached to its own failure.
+ *
+ * An executor that fails for a contract reason (a budget overrun, a sandbox
+ * violation) attaches `cadErrorCode` to the thrown error; anything else is an
+ * engine failure. The value is checked against the published list so a typo can
+ * never leak an unknown code onto the wire.
+ */
+function contractCodeOf(err: unknown): CadErrorCode {
+  const raw = (err as { cadErrorCode?: unknown } | null)?.cadErrorCode;
+  return typeof raw === 'string' && (CAD_ERROR_CODES as readonly string[]).includes(raw)
+    ? (raw as CadErrorCode)
+    : 'ENGINE_FAILED';
+}
+
+/** Structured details carried by a contract failure, if any. */
+function detailsOf(err: unknown): Record<string, unknown> | undefined {
+  const raw = (err as { details?: unknown } | null)?.details;
+  return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : undefined;
 }
 
 /**

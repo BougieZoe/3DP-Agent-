@@ -5,6 +5,7 @@ import path from "path";
 import { currentDir as __dirname } from "./currentDir";
 import { createCadBridgeRouter } from "./cadBridge";
 import { createCadGatewayRouter } from "./cadGateway";
+import { getArtifactStore } from "./cadArtifactStore";
 import { createMeshProcessRouter } from "./meshProcess";
 import { createMeshThickenRouter } from "./meshThicken";
 import { createSlicerRouter } from "./slicerRouter";
@@ -102,6 +103,26 @@ const rateCleanupTimer = setInterval(() => {
 // Allow the process to exit even if the timer is still active.
 if (rateCleanupTimer.unref) {
   rateCleanupTimer.unref();
+}
+
+// CAD artifacts are materialized with a TTL but nothing was evicting them, so
+// the content-addressed store grew until the disk noticed. Prune on a cadence
+// shorter than the shortest TTL so an expired payload is never served.
+const ARTIFACT_PRUNE_INTERVAL_MS = 10 * 60_000;
+const artifactPruneTimer = setInterval(() => {
+  void getArtifactStore()
+    .prune()
+    .catch((err: unknown) => {
+      console.warn(
+        "[cad] artifact prune failed:",
+        err instanceof Error ? err.message : err,
+      );
+    });
+}, ARTIFACT_PRUNE_INTERVAL_MS);
+
+// Same contract as the rate-limit timer: a cleanup loop must not pin the process.
+if (artifactPruneTimer.unref) {
+  artifactPruneTimer.unref();
 }
 
 function rateLimit(req: Request, res: Response, next: NextFunction): void {

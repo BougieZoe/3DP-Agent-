@@ -170,6 +170,19 @@ const REGISTRY: RegistryEntry[] = [
 ];
 
 /** Absolute path to the OpenSCAD binary, when present. Subprocess use only. */
+/**
+ * Capabilities that are declared in v1 but have no routed executor yet.
+ *
+ * Discovery must not advertise what the gateway cannot serve: a caller that
+ * sees `available` here would send a request that 404s. These entries keep their
+ * descriptor (the contract shape is published) while reporting unavailable with
+ * the real reason, so `isUsable` is false until an executor is wired up.
+ */
+const UNROUTED_CAPABILITIES: ReadonlySet<string> = new Set([
+  'cad.analyze.printability',
+  'cad.mesh.convert',
+]);
+
 export function resolveOpenscadBinary(): string | null {
   const fromEnv = process.env.OPENSCAD_BIN;
   if (fromEnv && existsSync(fromEnv)) return fromEnv;
@@ -206,6 +219,16 @@ export async function listCapabilities(): Promise<CapabilityDescriptor[]> {
           reason: 'openscad is installed but no binary path is resolvable',
         };
       }
+    }
+
+    if (UNROUTED_CAPABILITIES.has(entry.id)) {
+      // The engine may well be installed; what is missing is the route. Discovery
+      // reports the real blocker so no caller is sent to a 404.
+      availability = {
+        status: 'unavailable',
+        checkedAt: new Date().toISOString(),
+        reason: `no executor is routed for ${entry.id} in v1`,
+      };
     }
 
     return {
