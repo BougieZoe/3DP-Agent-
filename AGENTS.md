@@ -7,6 +7,26 @@ React 19 + Three.js 0.184 + @react-three/fiber 9.6.1 + Vite 7.1.9 + TypeScript s
 ## Current Objective (2026-05-27)
 **Visual Language Consolidation** — Unify all visual tokens, colors, opacities, animation speeds, panel styles into a single source of truth (`visualLanguage.ts`). Enforce "Apple + Industrial AI + Scientific Visualization" aesthetic across all 15 components.
 
+## CAD Capability Contract (v1)
+
+Published surface: `/api/cad/v1/*` — versioned, job-based, artifact-addressed.
+`/api/cad/generate/*` is legacy; it stays for compatibility and must not gain new consumers.
+
+- Contract types: `shared/domain/cad/v1/`
+- Runtime: `server/cadGateway.ts` (routes), `server/cadJobs.ts` (lifecycle), `server/cadRegistry.ts` (availability probes)
+- Client SDK (the only permitted caller): `client/src/lib/cadClient.ts`
+- Spec: `docs/architecture/CAD_CAPABILITY_CONTRACT_V1.md`
+- License rulings: `docs/architecture/CAD_LICENSE_MATRIX.md`
+- **Binding rules: `docs/architecture/CAD_RED_LINES.md`** — read it before touching `server/cad*`, `shared/domain/cad/**`, or `client/src/lib/cadClient.ts`.
+
+Run `pnpm test:contract` for the contract and job-lifecycle suites. The script picks an
+ad-hoc signed node because hardened-team-ID node binaries cannot dlopen the rollup native addon.
+
+### Contribution language
+- Documents, code comments, and commit messages: English only.
+- No process narration in committed files. State the rule, not the story of how it was reached.
+- One language per file. Never mix.
+
 ## Architecture Decision Record
 
 ### Playback as Single Source of Truth

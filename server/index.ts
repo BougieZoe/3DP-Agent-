@@ -4,6 +4,8 @@ import { appendFile, mkdir } from "node:fs/promises";
 import path from "path";
 import { currentDir as __dirname } from "./currentDir";
 import { createCadBridgeRouter } from "./cadBridge";
+import { createCadGatewayRouter } from "./cadGateway";
+import { getArtifactStore } from "./cadArtifactStore";
 import { createMeshProcessRouter } from "./meshProcess";
 import { createMeshThickenRouter } from "./meshThicken";
 import { createSlicerRouter } from "./slicerRouter";
@@ -103,6 +105,26 @@ if (rateCleanupTimer.unref) {
   rateCleanupTimer.unref();
 }
 
+// CAD artifacts are materialized with a TTL but nothing was evicting them, so
+// the content-addressed store grew until the disk noticed. Prune on a cadence
+// shorter than the shortest TTL so an expired payload is never served.
+const ARTIFACT_PRUNE_INTERVAL_MS = 10 * 60_000;
+const artifactPruneTimer = setInterval(() => {
+  void getArtifactStore()
+    .prune()
+    .catch((err: unknown) => {
+      console.warn(
+        "[cad] artifact prune failed:",
+        err instanceof Error ? err.message : err,
+      );
+    });
+}, ARTIFACT_PRUNE_INTERVAL_MS);
+
+// Same contract as the rate-limit timer: a cleanup loop must not pin the process.
+if (artifactPruneTimer.unref) {
+  artifactPruneTimer.unref();
+}
+
 function rateLimit(req: Request, res: Response, next: NextFunction): void {
   const ip = req.ip || req.socket.remoteAddress || "unknown";
   const now = Date.now();
@@ -172,6 +194,11 @@ export function createApp() {
     // Python on the host — protected by BRIDGE_TOKEN + rate limit, and only
     // mounted at all when bridges are explicitly enabled.
     app.use("/api/cad/generate", ...amdProxy, createCadBridgeRouter());
+
+    // CAD capability contract v1: versioned, job-based surface layered on top
+    // of the same legacy bridge. Mounted under the identical loopback + token
+    // guards as /api/cad/generate — it is not a second, weaker entry point.
+    app.use("/api/cad/v1", ...amdProxy, createCadGatewayRouter());
 
     // Mesh post-processing bridge: STL → diagnostics / repair / decimate.
     app.use("/api/mesh/process", ...amdProxy, createMeshProcessRouter());

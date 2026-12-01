@@ -23,7 +23,8 @@ import {
   Square,
   Wand2,
 } from "lucide-react";
-import { createLocalBridgeAdapter, generateDesign } from "@/design/generator";
+import { createAdapterChain, createContractAdapter, createLocalBridgeAdapter, generateDesign } from "@/design/generator";
+import { cadClient } from "@/lib/cadClient";
 import { parseSTL } from "@/lib/stlParser";
 import { formatVolume } from "@/lib/volumeDisplay";
 import type { UnifiedAnalysis } from "@/analysis";
@@ -275,6 +276,12 @@ function verdictBg(verdict: string): string {
 
 /* ─── 3D Preview ─── */
 
+// Only creases sharper than ~60° are stroked. Round bores are tessellated into
+// shallow facets, so this picks out hole rims, fillets and the silhouette while
+// ignoring the triangulation itself.
+const PREVIEW_OUTLINE_ANGLE = Math.PI / 3;
+const PREVIEW_OUTLINE_NAME = "__previewOutline";
+
 const PreviewMesh = memo(function PreviewMesh({ geometry, preset, fitKey }: { geometry: THREE.BufferGeometry | null; preset: CADMaterialPreset; fitKey: number }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const { camera } = useThree();
@@ -325,10 +332,45 @@ const PreviewMesh = memo(function PreviewMesh({ geometry, preset, fitKey }: { ge
   const mesh = useMemo(() => {
     if (!geometry) return null;
     const mat = createCADMaterial(preset);
+    // The STL parser dedupes vertices so analysis gets a watertight topology, so
+    // runCadAnalysis()'s computeVertexNormals() averages normals across hole
+    // rims and bores read as solid. Flat shading uses face normals instead and
+    // keeps bores, fillets and sharp edges legible.
+    mat.flatShading = true;
+    mat.needsUpdate = true;
     const m = new THREE.Mesh(geometry, mat);
     m.castShadow = true;
+
+    // Outline overlay, parented to the mesh so it inherits the re-centering
+    // transform applied below instead of drifting on its own.
+    const outline = new THREE.LineSegments(
+      new THREE.EdgesGeometry(geometry, PREVIEW_OUTLINE_ANGLE),
+      new THREE.LineBasicMaterial({
+        color: COLORS.cadViewport.ambient,
+        transparent: true,
+        // 0.6 measured at only +11/255 luminance over an 1px stroke, which reads
+        // as noise at fit-view zoom. 0.95 keeps the same pixel footprint while
+        // lifting contrast ~56%, so rims stay legible without glowing.
+        opacity: 0.95,
+      }),
+    );
+    outline.name = PREVIEW_OUTLINE_NAME;
+    outline.raycast = () => {}; // pointer picking stays on the solid body
+    m.add(outline);
     return m;
   }, [geometry, preset]);
+
+  // The outline owns GPU resources that the shared geometry/material do not, so
+  // release them together with the mesh they hang off.
+  useEffect(() => {
+    if (!mesh) return;
+    return () => {
+      const outline = mesh.getObjectByName(PREVIEW_OUTLINE_NAME) as THREE.LineSegments | null;
+      if (!outline) return;
+      outline.geometry.dispose();
+      (outline.material as THREE.Material).dispose();
+    };
+  }, [mesh]);
 
   if (!mesh) return null;
   return <primitive ref={meshRef} object={mesh} />;
@@ -616,6 +658,46 @@ function buildGenerationError(
   }
 }
 
+/* ─── Engine availability ───
+   Asked through the capability contract rather than the legacy bridge endpoint:
+   the registry is the contract's own answer to "can this box generate", and it
+   reports the engine version that will actually run the job. */
+async function probeEngine(): Promise<boolean> {
+  try {
+    const capabilities = await cadClient.listCapabilities();
+    const descriptor = capabilities.find((c) => c.id === 'cad.generate.step');
+    return descriptor?.availability.status === 'available';
+  } catch {
+    return false;
+  }
+}
+
+/* ─── Generator chain ───
+   Contract first, local bridge second. Selection happens at submit time inside
+   the chain, so a box without the v1 gateway keeps working unchanged. */
+interface GeneratorChainOptions {
+  generatorSource?: string;
+  llmCandidates?: ReturnType<typeof buildLlmCandidates>;
+}
+
+function createGeneratorChain(
+  options: GeneratorChainOptions,
+  onContract: (adapter: ReturnType<typeof createContractAdapter>) => void,
+) {
+  const contract = createContractAdapter({
+    generatorSource: options.generatorSource,
+    ...(options.llmCandidates && options.llmCandidates.length > 0
+      ? {
+          engineConfig: {
+            llmCandidates: options.llmCandidates as unknown as Record<string, unknown>[],
+          },
+        }
+      : {}),
+  });
+  onContract(contract);
+  return createAdapterChain([contract, createLocalBridgeAdapter(options)]);
+}
+
 /* ─── Bridge health poller ───
    Surfaces whether the generation engine is reachable, so a missing local
    server (or unreachable hosted service) is visible before the user clicks
@@ -625,13 +707,8 @@ function useCADBridgeHealth(intervalMs = 15_000) {
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
-      try {
-        const res = await fetch('/api/cad/generate/health', { method: 'GET' });
-        const body = (await res.json()) as { ready?: boolean };
-        if (!cancelled) setState(res.ok && body.ready === true ? 'online' : 'offline');
-      } catch {
-        if (!cancelled) setState('offline');
-      }
+      const online = await probeEngine();
+      if (!cancelled) setState(online ? 'online' : 'offline');
     };
     check();
     const id = setInterval(check, intervalMs);
@@ -692,6 +769,8 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
   const startTs = useRef(0);
   const stageTs = useRef<Record<string, number>>({});
   const stlBytesRef = useRef<ArrayBuffer | null>(null);
+  /** Contract job backing the current model; kept so STEP re-reads stay on v1. */
+  const contractAdapterRef = useRef<ReturnType<typeof createContractAdapter> | null>(null);
   const templateSourceRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   // Generation sequence — bumped by every generate/regen entry point. Stale
@@ -783,14 +862,14 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
 
     try {
       mark('bridge', 'running');
-      const avail = await fetch('/api/cad/generate/health').then(r => r.json()).then(d => d.ready === true).catch(() => false);
+      const avail = await probeEngine();
       if (!avail) {
         mark('bridge', 'error');
         const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
         throw new Error(
           isLocal
-            ? 'CAD bridge not available — start the local engine first (pnpm dev:server) on port 3001.'
-            : 'CAD generation runs in the desktop app (it needs the 3D engine on your computer). The web version handles STL analysis — download 3DP Agent for Mac to generate parts.'
+            ? 'CAD bridge not available — start the local engine first (pnpm dev:server, port 8888).'
+            : 'No CAD engine reachable. Generation needs the engine on this machine — start it with `pnpm dev:server`, or use 3DP Agent for Mac. Without it, only STL analysis works.'
         );
       }
       mark('bridge', 'done');
@@ -805,16 +884,14 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
         quality = 'FALLBACK';
         templateSourceRef.current = fallback.source;
         setSourceVersion(v => v + 1);
-        const adapter = createLocalBridgeAdapter({ generatorSource: fallback.source });
+        const adapter = createGeneratorChain({ generatorSource: fallback.source }, (a) => { contractAdapterRef.current = a; });
         outcome = await generateDesign({ prompt: p, timeoutMs: CAD_GENERATE_TIMEOUT_MS, baseModel, signal: ac.signal }, adapter);
         if (outcome.ok) setLlmInfo(`Template: ${fallback.matched}`);
       } else {
         const llmCandidates = buildLlmCandidates();
         if (llmCandidates.length > 0) {
           mark('llm', 'running', `calling ${llmCandidates.map((c) => c.model).join(' → ')}`);
-          const adapter = createLocalBridgeAdapter({
-            llmCandidates,
-          });
+          const adapter = createGeneratorChain({ llmCandidates }, (a) => { contractAdapterRef.current = a; });
           outcome = await generateDesign({ prompt: p, timeoutMs: CAD_GENERATE_TIMEOUT_MS, baseModel, signal: ac.signal }, adapter);
         } else {
           outcome = null;
@@ -878,7 +955,7 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
       setAnalysis(unified);
       setConfidenceReport(gate);
       setGateIssues(issues);
-      setCadRunHistory(prev => [...prev, {
+      setCadRunHistory(prev => [...prev.filter(r => r.prompt !== p), {
         id: outcome.result.generatedModel!.id,
         prompt: p,
         timestamp: new Date().toISOString(),
@@ -1253,7 +1330,27 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
     }
   };
 
-  const downloadSTEP = () => {
+  const downloadSTEP = async () => {
+    const jobId = contractAdapterRef.current?.lastJobId() ?? null;
+    if (jobId) {
+      try {
+        const job = await cadClient.getJob(jobId);
+        const step = job.outputs.find((ref) => ref.format === 'step-ap214');
+        if (!step) {
+          console.warn('[CADStudio] contract job carries no STEP artifact:', jobId);
+        } else {
+          const bytes = await cadClient.readArtifact(step);
+          downloadBlob(
+            `cad-model.step`,
+            new Blob([bytes], { type: 'application/step' }),
+          );
+          return;
+        }
+      } catch (err) {
+        console.error('[CADStudio] STEP download via contract failed:', err);
+      }
+    }
+    // Legacy bridge jobs are addressed by run id, not by the contract.
     if (!requestId) return;
     fetch(`/api/cad/generate/${requestId}/step`)
       .then((res) => {
@@ -1622,11 +1719,11 @@ export function CADWorkspace({ language }: CADWorkspaceProps) {
               </button>
             )}
           </div>
-          {/* On the web (no local engine), tell users CAD generation is desktop-only —
-              better than a scary red error after they click Generate. */}
-          {!window.desktop?.isDesktop && (
+          {/* Only claim "desktop only" once the engine probe actually failed —
+              on a web build that reaches a local engine, generation does work. */}
+          {!window.desktop?.isDesktop && bridgeState === 'offline' && (
             <div className="mt-3 text-[11px] font-mono text-muted-foreground/40 leading-relaxed">
-              ⚠ CAD generation runs in the desktop app. The web version analyzes STL only — get 3DP Agent for Mac to generate parts.
+              ⚠ No CAD engine reachable. Generation needs the engine on this machine — start it with `pnpm dev:server`, or use 3DP Agent for Mac. Without it, only STL analysis works.
             </div>
           )}
         </div>
