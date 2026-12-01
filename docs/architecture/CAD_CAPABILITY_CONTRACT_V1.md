@@ -185,6 +185,24 @@ The JSON parser ceiling is derived from `CAD_LIMITS.inputBytes` so a body that i
 too large to parse and a body that is too large to forward fail for the same
 reason.
 
+### Engine timing observations
+
+`cpuSeconds` is an advertised ceiling, not a measured characteristic. Every engine
+invocation in `server/cadGateway.ts` is wrapped by `timedEngineCall`
+(`server/cadEngineTiming.ts`), which records wall-clock duration, outcome, and
+whether the call consumed its deadline. `GET /api/cad/v1/ops/engine-timings`
+exposes the per-capability aggregate: run counts, average, p50/p95 over the newest
+50 samples, max, and timeout rate.
+
+Two properties are deliberate. The read-out is not part of this contract — no
+descriptor declares it, nothing client-facing depends on it, and it can be dropped
+without a version bump. And the wrapper is observation only: it rethrows the
+engine error unchanged, so the failure semantics and the deadline in force are
+exactly what the sections above describe.
+
+Changing `cpuSeconds` is a data decision. Read this endpoint after real jobs have
+run before editing the table above.
+
 ## 9. Out of scope for v1
 
 - Multi-tenant authentication and quota accounting.
@@ -208,6 +226,7 @@ All four are additive and reserved for v1.x without breaking this contract.
 | `cad.analyze.printability` | declared, not routed | descriptor published, discovery reports `unavailable` with the real reason, so `isUsable` is false |
 | `cad.mesh.convert` | declared, not routed | same as above; no executor exists in v1 |
 | Limit enforcement | implemented | `server/cadLimits.ts`; input, deadline and output budgets are enforced, see §8 |
+| Engine timing | implemented | `server/cadEngineTiming.ts`; per-capability durations at `GET /ops/engine-timings`, see §8 |
 | Artifact pruning | implemented | `prune()` runs on a 10-minute timer in `server/index.ts`, unref'd so it never pins the process |
 | Client SDK | implemented | `client/src/lib/cadClient.ts` is the only CAD transport in the UI |
 | UI adoption | implemented | `contractAdapter` + `adapterChain`; contract preferred, legacy bridge as fallback |

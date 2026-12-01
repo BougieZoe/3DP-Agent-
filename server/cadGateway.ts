@@ -25,6 +25,7 @@ import {
   validateDescriptor,
 } from '../shared/domain/cad/v1';
 import { buildArtifactUrl, getArtifactStore } from './cadArtifactStore';
+import { describeEngineTimings, timedEngineCall } from './cadEngineTiming';
 import {
   checkInputSize,
   checkOutputSize,
@@ -261,6 +262,17 @@ export function createCadGatewayRouter(): Router {
     });
   });
 
+  /**
+   * Operational read-out for engine wall-clock time.
+   *
+   * Not part of the capability contract: no capability declares it, no client
+   * needs it to do work, and it can be dropped without a version bump. It exists
+   * so the advertised `cpuSeconds` can be judged against observed durations.
+   */
+  router.get('/ops/engine-timings', (_req: Request, res: Response) => {
+    res.json({ contractVersion: CAD_CONTRACT_VERSION, engine: describeEngineTimings() });
+  });
+
   router.post('/generate', async (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const engineBody = withEngineConfig(body);
@@ -315,10 +327,11 @@ export function createCadGatewayRouter(): Router {
       input: engineBody,
       executor: async (_record, report) => {
         report({ stage: 'authoring', percent: 20 });
-        const payload = await callLegacyBridge(
-          '',
-          engineBody,
-          engineDeadlineMs(descriptor.limits),
+        // Timed for ops only: the deadline in force, and the failure semantics
+        // (the error is rethrown untouched), are exactly what they were before.
+        const deadlineMs = engineDeadlineMs(descriptor.limits);
+        const payload = await timedEngineCall('cad.generate.step', deadlineMs, () =>
+          callLegacyBridge('', engineBody, deadlineMs),
         );
         report({ stage: 'meshing', percent: 80 });
         const outputs = await toArtifactRefs(payload);
@@ -401,21 +414,24 @@ export function createCadGatewayRouter(): Router {
       input: engineBody,
       executor: async (_record, report) => {
         report({ stage: 'authoring', percent: 20 });
-        const payload = await callLegacyBridge(
-          '/edit',
-          {
-            baseModel: {
-              generatedModelId: body.baseModelId,
-              editInstruction: body.instruction,
+        const deadlineMs = engineDeadlineMs(descriptor.limits);
+        const payload = await timedEngineCall('cad.edit.step', deadlineMs, () =>
+          callLegacyBridge(
+            '/edit',
+            {
+              baseModel: {
+                generatedModelId: body.baseModelId,
+                editInstruction: body.instruction,
+              },
+              ...(typeof engineBody.llm === 'object' && engineBody.llm !== null
+                ? { llm: engineBody.llm }
+                : {}),
+              ...(Array.isArray(engineBody.llmCandidates)
+                ? { llmCandidates: engineBody.llmCandidates }
+                : {}),
             },
-            ...(typeof engineBody.llm === 'object' && engineBody.llm !== null
-              ? { llm: engineBody.llm }
-              : {}),
-            ...(Array.isArray(engineBody.llmCandidates)
-              ? { llmCandidates: engineBody.llmCandidates }
-              : {}),
-          },
-          engineDeadlineMs(descriptor.limits),
+            deadlineMs,
+          ),
         );
         report({ stage: 'meshing', percent: 80 });
         const outputs = await toArtifactRefs(payload);
