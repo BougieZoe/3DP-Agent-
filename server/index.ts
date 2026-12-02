@@ -30,6 +30,7 @@ import {
 } from "./capabilities/reconstruction/reconstructionRouter";
 import { createReconstructionUploadRouter } from "./capabilities/reconstruction/uploadRouter";
 import { loadKeysSync, startWatching, stopWatching, reloadKeys, getKeys, getLastLoadedAt, getLastError } from "./config/llmKeys";
+import { getFeatureConfig, toFeaturesPayload } from "./config/features";
 
 // Real address of the AMD machine, read from an environment variable instead
 // of hardcoded. Every time a new Droplet is spun up, only this env var in the
@@ -260,6 +261,18 @@ export function createApp() {
       context: 'server',
     });
   }
+
+  // -------------------------------------------------------------------------
+  // Runtime feature config (/api/config/features).
+  //
+  // Reads only, no secrets, no auth: the client needs the presence tier before
+  // it can decide whether to render an entry point at all, and the answer must
+  // not depend on the shipped bundle. `no-store` is load-bearing — a cached
+  // response would defeat the whole point of a runtime kill switch.
+  app.get('/api/config/features', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(toFeaturesPayload(getFeatureConfig()));
+  });
 
   // -------------------------------------------------------------------------
   // Verdict service (/api/analyze) — 纯进程内判定：无外部二进制、无沙箱、
