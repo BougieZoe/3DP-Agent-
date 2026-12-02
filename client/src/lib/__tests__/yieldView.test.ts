@@ -68,7 +68,7 @@ const PRINTERS: Printer[] = [
 
 describe('floor yield view — the exclusion sentence', () => {
   it('says nothing when every record is on the current policy', () => {
-    const view = buildYieldView([job('a', VERDICT_POLICY_VERSION), job('b', VERDICT_POLICY_VERSION)], PRINTERS);
+    const view = buildYieldView([job('a', VERDICT_POLICY_VERSION), job('b', VERDICT_POLICY_VERSION)], PRINTERS, 'zh');
     expect(view.excludedByVersionText).toBeNull();
   });
 
@@ -80,6 +80,7 @@ describe('floor yield view — the exclusion sentence', () => {
         job('new-1', VERDICT_POLICY_VERSION),
       ],
       PRINTERS,
+      'zh',
     );
     expect(view.excludedByVersionText).toBe(
       `另有 2 条属旧策略未计入（${LEGACY_PYTHON_POLICY_VERSION}）`,
@@ -87,7 +88,7 @@ describe('floor yield view — the exclusion sentence', () => {
   });
 
   it('does not call an unstamped record "old policy"', () => {
-    const view = buildYieldView([job('u1', undefined), job('u2', undefined), job('u3', undefined)], PRINTERS);
+    const view = buildYieldView([job('u1', undefined), job('u2', undefined), job('u3', undefined)], PRINTERS, 'zh');
     expect(view.excludedByVersionText).toBe('另有 3 条未标注策略版本，未计入');
     expect(view.excludedByVersionText).not.toContain('旧策略');
   });
@@ -101,6 +102,7 @@ describe('floor yield view — the exclusion sentence', () => {
         job('new-1', VERDICT_POLICY_VERSION),
       ],
       PRINTERS,
+      'zh',
     );
     expect(view.excludedByVersionText).toBe(
       `另有 2 条属旧策略未计入（${LEGACY_PYTHON_POLICY_VERSION}）；另有 1 条未标注策略版本，未计入`,

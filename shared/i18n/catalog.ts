@@ -4172,7 +4172,7 @@ export const MESSAGES = {
     sv: "Modellen har glapp – den är inte helt sluten.",
   },
   "issue.client.holes": {
-    en: "{count} hole(s) found in the model.",
+    en: "{count} holes found in the model.",
     ja: "{count}ヶ所に穴があります。",
     zh: "模型中存在 {count} 处孔洞。",
     ko: "모델에서 구멍 {count}곳이 발견되었습니다.",
@@ -4293,7 +4293,7 @@ export const MESSAGES = {
     sv: "Nätet är inte tätt. Kan ge skärfel.",
   },
   "issue.designer.holes": {
-    en: "{count} hole(s) found. Repair before slicing.",
+    en: "{count} holes found. Repair before slicing.",
     ja: "メッシュに{count}個の穴があります。印刷前に修正してください。",
     zh: "发现 {count} 处孔洞，请在切片前修复。",
     ko: "구멍 {count}곳 발견. 슬라이싱 전에 수정하세요.",
@@ -6486,7 +6486,7 @@ export const MESSAGES = {
     zh: "模型存在缝隙，未完全封闭。",
   },
   "pdf.issue.client.holes": {
-    en: "{count} hole(s) found in the model.",
+    en: "{count} holes found in the model.",
     ja: "{count}ヶ所に穴があります。",
     zh: "模型中发现{count}个孔洞。",
   },
@@ -6536,7 +6536,7 @@ export const MESSAGES = {
     zh: "网格不水密，可能导致切片错误。",
   },
   "pdf.issue.designer.holes": {
-    en: "{count} hole(s) found. Repair before slicing.",
+    en: "{count} holes found. Repair before slicing.",
     ja: "メッシュに{count}個の穴があります。印刷前に修正してください。",
     zh: "发现{count}个孔洞。切片前请修复。",
   },

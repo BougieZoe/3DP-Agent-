@@ -376,9 +376,9 @@ export const YIELD_SENTENCES: PartialLangDict<YieldSentences> = {
     contradiction: (observed, ceiling) => `现场读数 ${observed} 已超厂商上限 ${ceiling}`,
     verdict: (state, policy) => `判定 ${state} · 策略 ${policy}`,
     noVerdict: '无判定记录',
-    exclusionStamped: (n, versions) => `${n} 条属旧策略（${versions}）`,
-    exclusionUnstamped: (n) => `${n} 条未标注策略版本`,
-    exclusionPrefix: (body) => `另有 ${body} 未计入`,
+    exclusionStamped: (n, versions) => `${n} 条属旧策略未计入（${versions}）`,
+    exclusionUnstamped: (n) => `${n} 条未标注策略版本，未计入`,
+    exclusionPrefix: (body) => `另有 ${body}`,
     separator: '；另有 ',
   },
   ko: {
