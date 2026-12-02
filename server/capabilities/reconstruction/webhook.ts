@@ -17,6 +17,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 
 import type { ReconstructionJob, WebhookDelivery } from "./types.js";
+import { resolveWebhookTarget, WebhookUrlRejected } from "./webhookUrlPolicy.js";
 
 export const CLOUDEVENTS_SPECVERSION = "1.0";
 export const EVENT_SOURCE = "urn:3dp:capability:photo-to-cad";
@@ -76,6 +77,10 @@ export function signBody(body: string, secret: string): string {
 export interface DeliverOptions {
   url: string;
   event: CloudEvent;
+  /** Opt-in for self-hosted deployments whose consumers genuinely live on the private LAN. */
+  allowPrivateTargets?: boolean;
+  /** Injection point for tests; defaults to node:dns lookup of every address. */
+  resolveHostname?: (hostname: string) => Promise<string[]>;
   /** Milliseconds; delivery must not hold a request open indefinitely. */
   timeoutMs?: number;
   secret?: string;
@@ -93,7 +98,19 @@ export async function deliverWebhook({
   timeoutMs = 5_000,
   secret,
   fetchImpl = fetch,
+  allowPrivateTargets = false,
+  resolveHostname,
 }: DeliverOptions): Promise<WebhookDelivery> {
+  // Gate the target before anything is sent. The URL came from the caller, and a POST from
+  // inside our network to loopback / RFC1918 / the metadata endpoint is exactly the request
+  // a hostile consumer cannot issue directly. Refusing here keeps that request from existing.
+  try {
+    await resolveWebhookTarget(url, { resolve: resolveHostname, allowPrivateTargets });
+  } catch (err) {
+    const code = err instanceof WebhookUrlRejected ? err.code : "WEBHOOK_URL_REJECTED";
+    return { status: "failed", error: `${code}: ${(err as Error).message}`, at: new Date().toISOString() };
+  }
+
   const body = JSON.stringify(event);
   const headers: Record<string, string> = {
     "content-type": "application/cloudevents+json",
@@ -114,8 +131,19 @@ export async function deliverWebhook({
       headers,
       body,
       signal: controller.signal,
+      // A redirect would move the request to a host that never went through the check above,
+      // so a 3xx is a failed delivery rather than a hop we follow blindly.
+      redirect: "manual",
     });
     const at = new Date().toISOString();
+    if (response.status >= 300 && response.status < 400) {
+      return {
+        status: "failed",
+        http_status: response.status,
+        error: `Webhook responded ${response.status} redirect; redirects are not followed.`,
+        at,
+      };
+    }
     if (!response.ok) {
       return {
         status: "failed",

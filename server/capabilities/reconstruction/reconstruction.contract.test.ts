@@ -431,6 +431,43 @@ describe("STEP export channel", () => {
 });
 
 describe("webhook events", () => {
+  it("refuses a callback aimed at the private network before the job exists", async () => {
+    const harness = await routeHarness({});
+    try {
+      const created = await submit(harness.server.baseUrl, {
+        ...submitBody,
+        webhook_url: "http://169.254.169.254/latest/meta-data/",
+      });
+      expect(created.status).toBe(400);
+      const body = (await created.json()) as { error: { code: string } };
+      expect(body.error.code).toBe("WEBHOOK_URL_PRIVATE_TARGET");
+      // No job, and therefore no engine submission: the refusal happens before any work.
+      expect(harness.provider.submitted).toHaveLength(0);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it("still accepts a public callback and does not echo the URL back", async () => {
+    const deliver: typeof deliverWebhook = async () => ({
+      status: "delivered",
+      http_status: 204,
+      at: new Date().toISOString(),
+    });
+    const harness = await routeHarness({ deliver });
+    try {
+      const created = await submit(harness.server.baseUrl, {
+        ...submitBody,
+        webhook_url: "https://hooks.customer.example/3dp",
+      });
+      expect(created.status).toBe(202);
+      const body = (await created.json()) as Record<string, any>;
+      expect(body.webhook.configured).toBe(true);
+      expect(JSON.stringify(body)).not.toContain("hooks.customer.example");
+    } finally {
+      await harness.close();
+    }
+  });
   it("delivers exactly one CloudEvent 1.0 on the terminal transition", async () => {
     const seen: { event: CloudEvent; url: string }[] = [];
     const deliver: typeof deliverWebhook = async ({ url, event }) => {
@@ -507,6 +544,8 @@ describe("webhook events", () => {
       };
       const delivery = await deliverWebhook({
         url: `http://127.0.0.1:${port}/hook`,
+        // Local receiver on purpose: the SSRF gate is exercised in webhook.ssrf.test.ts.
+        allowPrivateTargets: true,
         event,
         secret: "test-secret",
       });
@@ -535,6 +574,8 @@ describe("webhook events", () => {
     try {
       const delivery = await deliverWebhook({
         url: `http://127.0.0.1:${port}/hook`,
+        // Local receiver on purpose: the SSRF gate is exercised in webhook.ssrf.test.ts.
+        allowPrivateTargets: true,
         event: {
           specversion: "1.0",
           id: "evt_fail",

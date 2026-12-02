@@ -270,6 +270,12 @@ components:
         webhook_url:
           type: string
           format: uri
+          description: |
+            Callback target, treated as untrusted input. Refused with `400` before a job is
+            created when the scheme is not http/https, the URL embeds credentials, the host is
+            an IP literal, or the host is a private-network name. At delivery the hostname is
+            resolved and loopback / private / link-local / metadata addresses are refused; a
+            `3xx` response is a failed delivery rather than a followed redirect.
           example: https://customer.example/hooks/3dp
     ReconstructionJob:
       type: object

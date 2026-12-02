@@ -27,6 +27,7 @@ import { createProvider } from "./providerRegistry.js";
 import { resolveStepExporter, stepExportDir } from "./exporters/step.js";
 import type { StepExporter } from "./exporters/step.js";
 import { buildEvent, deliverWebhook, eventTypeFor } from "./webhook.js";
+import { validateWebhookUrl, WebhookUrlRejected } from "./webhookUrlPolicy.js";
 import { applyScaleReferenceToStlFile } from "./scaleCalibration.js";
 import {
   CapabilityError,
@@ -235,6 +236,11 @@ async function deriveStepOutput(
  * `webhook_delivery` doubles as the "already attempted" marker, which is what makes this
  * idempotent across polls: a job may be settled repeatedly, but the consumer is told once.
  */
+/** Private-range callbacks stay blocked unless the deployment says otherwise, once, in ops. */
+function webhookPrivateTargetsAllowed(): boolean {
+  return process.env.RECON_WEBHOOK_ALLOW_PRIVATE_TARGETS === "1";
+}
+
 async function deliverTerminalEvent(
   job: ReconstructionJob,
   deps: ReconstructionRouterDeps,
@@ -244,9 +250,12 @@ async function deliverTerminalEvent(
   if (!type) return job;
 
   const send = deps.deliver ?? deliverWebhook;
+  // Passthrough only: a self-hosted deployment can opt into its own LAN, the default stays closed.
+  const allowPrivateTargets = webhookPrivateTargetsAllowed();
   const delivery = await send({
     url: job.webhook_url,
     event: buildEvent(type, job, toPublicJob(job)),
+    allowPrivateTargets,
     secret: process.env.RECON_WEBHOOK_SECRET,
   });
   return deps.store.update(job.job_id, { webhook_delivery: delivery });
@@ -430,6 +439,17 @@ export function createReconstructionRouter(
               "STEP export was requested but no CAD kernel is available.",
             503,
           );
+        }
+      }
+
+      if (body.webhook_url) {
+        // Refuse a callback we would not call anyway, while the caller is still listening:
+        // after the job exists the only feedback is a delivery record at the terminal transition.
+        try {
+          validateWebhookUrl(body.webhook_url, { allowPrivateTargets: webhookPrivateTargetsAllowed() });
+        } catch (err) {
+          if (err instanceof WebhookUrlRejected) throw new CapabilityError(err.code, err.message, 400);
+          throw err;
         }
       }
 

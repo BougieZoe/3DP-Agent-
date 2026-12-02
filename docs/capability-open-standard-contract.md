@@ -173,6 +173,22 @@ same event twice can drop the duplicate.
 
 Delivery semantics in v0.1, stated precisely because they are easy to over-promise:
 
+- **Callback targets are checked, not trusted.** `webhook_url` arrives from the caller and is
+  dereferenced by this server, so it is treated as untrusted input:
+  - At submit, non-HTTP(S) schemes, embedded credentials, IP literals and private-network names
+    (`localhost`, `*.local`, `*.internal`, …) are refused with `400` and a `WEBHOOK_URL_*` code,
+    before any job exists.
+  - At delivery, the hostname is resolved and every returned address is checked. Loopback,
+    RFC1918, link-local (which includes `169.254.169.254`), CGNAT, multicast, documentation and
+    unspecified addresses are refused, and the outcome is recorded as a delivery error.
+  - Refused targets produce no outbound request at all. A refusal is a delivery record, never a
+    reason to change the job's status.
+  - Redirects are never followed. A `3xx` is a failed delivery, not a hop to a host that skipped
+    the check above.
+  - Honest limit: the checked address is not pinned to the socket, so DNS rebinding is narrowed
+    (every attempt re-resolves and re-checks all answers) rather than eliminated.
+  - A self-hosted deployment that genuinely calls back into its own LAN can set
+    `RECON_WEBHOOK_ALLOW_PRIVATE_TARGETS=1`. The default is closed.
 - **One attempt per terminal transition.** `webhook_url` is accepted at submit, and the event is
   posted once when the job first reaches `succeeded` / `failed` / `cancelled`. Repeat polls do
   not re-deliver.
