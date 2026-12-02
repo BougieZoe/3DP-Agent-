@@ -212,6 +212,37 @@ Delivery semantics in v0.1, stated precisely because they are easy to over-promi
 - Theme (brand colour, font) and language (the existing nine-locale i18n catalogue) are injected
   by the host.
 
+### 2.5 Browser photo intake: a local helper, not a contract surface
+
+The contract takes image *paths*; a browser only has bytes. `POST /v1/reconstructions/uploads`
+is how those bytes become paths, and it is deliberately **not** part of the versioned contract —
+it is a same-origin helper for this UI, with no tenant semantics and no stability promise.
+
+It is still the one place an untrusted client can write to the host's disk, so it is bounded on
+three axes:
+
+| Budget | Default | Override | Refusal |
+| --- | --- | --- | --- |
+| Per photo | 48 MB | — | `413` from the body parser |
+| Per session (bytes) | 512 MB | `RECON_UPLOAD_SESSION_QUOTA_BYTES` | `413 UPLOAD_SESSION_QUOTA_EXCEEDED` |
+| Per session (files) | 200 | `RECON_UPLOAD_SESSION_QUOTA_FILES` | `413 UPLOAD_SESSION_QUOTA_EXCEEDED` |
+| All sessions (bytes) | 4 GB | `RECON_UPLOAD_TOTAL_QUOTA_BYTES` | `507 UPLOAD_STORAGE_QUOTA_EXCEEDED` |
+
+Setting a budget to `0` disables it. The session quota alone is not a storage policy: omitting
+`x-session-id` mints a fresh directory per request, which is why the process-wide budget exists.
+
+Known limits, stated rather than papered over:
+
+- The total is measured once (on the first upload) and then kept by delta, in memory. A second
+  process writing to the same `uploads/` tree is not accounted for, and a restart re-measures
+  only what is still on disk.
+- Everything is serialised behind one lock, so concurrent uploads cannot both pass the same
+  check. That is correctness for a burst of tens of photos, not a throughput strategy.
+- Deleting a session directory out from under a running process leaves the counter high until
+  the next restart. The counter never refunds.
+- A public deployment still wants request-rate limiting and a disk quota at the reverse proxy:
+  these budgets bound *this* process, not the filesystem.
+
 ---
 
 ## 3. Engine adapter layer (Meshroom is not the architecture)
