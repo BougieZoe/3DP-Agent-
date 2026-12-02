@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { getTranslation, type Language } from '@/lib/i18n';
 import { CameraCapture } from '@/components/CameraCapture';
+import { useFeature } from '@/lib/features';
 
 /**
  * Photo → CAD panel: the entry point for the v1 reconstruction capability.
@@ -17,6 +18,15 @@ import { CameraCapture } from '@/components/CameraCapture';
  */
 
 type ReferenceChoice = 'a4' | 'card' | 'none';
+
+/**
+ * Feedback form for the lab program, supplied per deployment via
+ * VITE_PHOTO_CAD_FEEDBACK_URL. When it is unset the link is not rendered at
+ * all — a dead placeholder is worse than no affordance, because the operator
+ * clicks it and lands on nothing.
+ */
+const FEEDBACK_URL: string | undefined =
+  (import.meta.env.VITE_PHOTO_CAD_FEEDBACK_URL as string | undefined)?.trim() || undefined;
 
 interface JobScaleView {
   source?: string;
@@ -232,6 +242,11 @@ export function PhotoToCadPanel({ language, embedded = false }: { language: Lang
     setPhase('idle');
   }, []);
 
+  // Server-tier ceiling: client can only lower, never raise. 'off' means hidden at dock level;
+  // we still resolve here so this panel stays safe if ever rendered in isolation.
+  const serverTier = useFeature('photoToCad');
+  const effectiveTier = serverTier ?? ('off' as const);
+
   return (
     <section
       className={
@@ -259,6 +274,12 @@ export function PhotoToCadPanel({ language, embedded = false }: { language: Lang
       <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
         {t(language, 'photoToCadHint')}
       </p>
+
+      {effectiveTier === 'lab' && (
+        <div className="mt-2 rounded-md border border-border bg-card px-3 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
+          {t(language, 'photoToCadLabNotice')}
+        </div>
+      )}
 
       <CameraCapture language={language} disabled={busy} onCapture={handleCapture} />
 
@@ -392,6 +413,23 @@ export function PhotoToCadPanel({ language, embedded = false }: { language: Lang
             <p className="text-[11px] leading-relaxed text-amber-600">
               {t(language, 'photoToCadRefNone')}
             </p>
+          )}
+          {effectiveTier === 'lab' && (
+            <div className="flex items-center gap-2 pt-0.5">
+              <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[9px] font-semibold tracking-widest uppercase text-muted-foreground/80">
+                {t(language, 'photoToCadDraftBadge')}
+              </span>
+              {FEEDBACK_URL && (
+                <a
+                  href={FEEDBACK_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ml-auto text-[11px] underline decoration-dotted underline-offset-2 hover:text-foreground"
+                >
+                  {t(language, 'photoToCadFeedbackPrompt')}
+                </a>
+              )}
+            </div>
           )}
           <div className="flex flex-wrap gap-2">
             <a

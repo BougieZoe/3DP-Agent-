@@ -7338,6 +7338,42 @@ export const MESSAGES = {
     ja: "パネルをリセット",
     zh: "重置面板",
   },
+  // --- Photo → CAD: lab / draft UX strings -------------------------------------
+  "photoToCadLabNotice": {
+    en: "This feature is currently offered through our lab program — outputs here are drafts and won't enter your model library until you confirm them.",
+    ja: "この機能は現在ラボプログラムを通じて提供されています — ここでの出力はドラフトであり、確認するまでモデルライブラリには入りません。",
+    zh: "该功能目前通过实验室计划提供——此处的输出为草稿，确认前不会进入你的模型库。",
+  },
+  "photoToCadDraftBadge": {
+    en: "DRAFT",
+    ja: "ドラフト",
+    zh: "草稿",
+  },
+  "photoToCadFeedbackPrompt": {
+    en: "Help us improve this early version",
+    ja: "早期版の改善にご協力ください",
+    zh: "帮助我们改进这个早期版本",
+  },
+  "photoToCadTierLab": {
+    en: "Lab",
+    ja: "ラボ",
+    zh: "实验室",
+  },
+  "photoToCadTierCopilot": {
+    en: "Copilot · needs approval",
+    ja: "Copilot・承認が必要",
+    zh: "Copilot · 需确认",
+  },
+  "photoToCadLabEnable": {
+    en: "Turn on lab features",
+    ja: "ラボ機能を有効にする",
+    zh: "开启实验室功能",
+  },
+  "photoToCadLabEnabled": {
+    en: "Lab features on · turn off",
+    ja: "ラボ機能オン・オフにする",
+    zh: "实验室功能已开启 · 点击关闭",
+  },
 } as const;
 
 export type MessageKey = keyof typeof MESSAGES;
