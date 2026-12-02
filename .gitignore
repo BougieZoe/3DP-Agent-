@@ -62,3 +62,8 @@ client/public/lib/office3d.before_*.js
 
 # Runtime data written by the capability routers (recon uploads, job workspaces)
 server/data/
+
+# CAD engine fragment cache: content-addressed by sha256, with a one-hour TTL.
+# Written by the engine with this repo as its working directory, never by our code,
+# and safe to delete at any time — it rebuilds on the next run.
+.cad-artifacts/
