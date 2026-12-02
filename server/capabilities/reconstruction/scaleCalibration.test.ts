@@ -133,7 +133,7 @@ describe("scale factor resolution", () => {
     ).toBe("SCALE_REFERENCE_INVALID");
     expect(codeOf(() => resolveScaleFactor(bounds, { kind: "known_dimension", known_mm: 0, axis: "x" })))
       .toBe("SCALE_REFERENCE_INVALID");
-    expect(SUPPORTED_SCALE_KINDS).toEqual(["known_dimension", "two_point"]);
+    expect(SUPPORTED_SCALE_KINDS).toEqual(["known_dimension", "two_point", "reference_object"]);
   });
 
   it("reports a degenerate extent rather than dividing by zero", () => {

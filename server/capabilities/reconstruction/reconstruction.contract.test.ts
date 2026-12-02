@@ -130,7 +130,6 @@ const submitBody = {
       { path: "/tmp/a.jpg", role: "overview" },
       { path: "/tmp/b.jpg", role: "detail" },
     ],
-    scale_reference: { kind: "calibration_board", known_mm: 50 },
   },
 };
 
@@ -217,6 +216,30 @@ describe("route contract", () => {
     expect(replay.job_id).toBe(first.job_id);
     expect(replayResponse.headers.get("idempotency-replayed")).toBe("true");
     expect(provider.submitted.length).toBe(submissionsBefore);
+  });
+
+  it("fails honestly when a scale reference cannot be measured from the mesh", async () => {
+    provider.state = "succeeded";
+    const created = (await (
+      await fetch(server.baseUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...submitBody,
+          input: {
+            ...submitBody.input,
+            scale_reference: { kind: "reference_object", spec_id: "a4" },
+          },
+        }),
+      })
+    ).json()) as ReconstructionJob;
+
+    let settled = (await (await fetch(`${server.baseUrl}/${created.job_id}`)).json()) as ReconstructionJob;
+    for (let poll = 0; poll < 5 && settled.status !== "failed" && settled.status !== "succeeded"; poll += 1) {
+      settled = (await (await fetch(`${server.baseUrl}/${created.job_id}`)).json()) as ReconstructionJob;
+    }
+    expect(settled.status).toBe("failed");
+    expect(settled.error?.code).toBe("SCALE_REFERENCE_UNAVAILABLE");
   });
 
   it("settles a terminal job and writes exactly one usage record", async () => {
