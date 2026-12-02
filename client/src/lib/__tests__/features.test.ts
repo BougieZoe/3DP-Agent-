@@ -8,7 +8,7 @@
  *   - non-200 responses are treated as unavailable rather than crashing
  */
 import { describe, it, expect, afterEach } from "vitest";
-import { computeEffectiveTier, resolveEffectiveTier, setLabOptIn } from "../features";
+import { computeEffectiveTier, getLabOptIn, resolveEffectiveTier, setLabOptIn } from "../features";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -103,5 +103,69 @@ describe("computeEffectiveTier", () => {
   it("gates lab behind opt-in only", () => {
     expect(computeEffectiveTier("lab", true)).toBe("lab");
     expect(computeEffectiveTier("lab", false)).toBe("off");
+  });
+});
+
+/**
+ * Storage is the only host API this module touches, and it is allowed to fail
+ * in ways the app must survive: opaque origins, Safari private mode and
+ * disabled cookies can throw on the *property read* itself, before any method
+ * is ever called. Every failure mode here must degrade to fail-closed (lab
+ * hidden) instead of propagating into render.
+ */
+describe("opt-in storage failures", () => {
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, "window");
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
+    }
+    setLabOptIn(false);
+  });
+
+  function stubWindow(localStorageGetter: () => unknown): void {
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: Object.defineProperty({}, "localStorage", {
+        configurable: true,
+        get: localStorageGetter,
+      }),
+    });
+  }
+
+  it("does not crash when the window storage read throws", () => {
+    stubWindow(() => {
+      throw new Error("SecurityError: storage is not available");
+    });
+
+    expect(() => getLabOptIn()).not.toThrow();
+    // The globalThis source still works in node, so the read degrades to a
+    // usable storage rather than an exception.
+    expect(getLabOptIn()).toBe(false);
+  });
+
+  it("stays fail-closed when every storage source throws", () => {
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new Error("SecurityError: opaque origin");
+      },
+    });
+    stubWindow(() => {
+      throw new Error("SecurityError: opaque origin");
+    });
+
+    expect(() => getLabOptIn()).not.toThrow();
+    expect(getLabOptIn()).toBe(false);
+    expect(() => setLabOptIn(true)).not.toThrow();
+    expect(getLabOptIn()).toBe(false);
+  });
+
+  it("ignores a storage object missing the required methods", () => {
+    stubWindow(() => ({ getItem: () => "1" }));
+
+    expect(() => getLabOptIn()).not.toThrow();
+    expect(getLabOptIn()).toBe(false);
   });
 });

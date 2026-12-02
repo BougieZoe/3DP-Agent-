@@ -93,9 +93,53 @@ export async function resolveEffectiveTier(
   return computeEffectiveTier(serverTier, optIn);
 }
 
-/** Current local opt-in state. False outside a browser. */
+/**
+ * Resolve a Storage instance for the lab opt-in.
+ *
+ * Browsers expose `window.localStorage`, but test/node environments may only
+ * publish `globalThis.localStorage` (vitest's setup installs a mock there).
+ * Accessing either can also throw — Safari private mode, disabled cookies,
+ * opaque origins — so the getter itself is guarded and any failure degrades to
+ * "no storage", which the callers treat as fail-closed (lab stays hidden).
+ */
+function getOptInStorage(): Storage | undefined {
+  // The reads are lazy and each one is wrapped individually: the *property
+  // access* itself can throw (Safari private mode, disabled cookies, opaque
+  // origins), not just the method calls. A throwing source must degrade to the
+  // next candidate rather than propagate into render.
+  const sources: Array<() => unknown> = [
+    () => (typeof window !== 'undefined' ? (window as { localStorage?: unknown }).localStorage : undefined),
+    () => (typeof globalThis !== 'undefined' ? (globalThis as { localStorage?: unknown }).localStorage : undefined),
+  ];
+
+  for (const read of sources) {
+    try {
+      const candidate = read();
+      if (
+        candidate
+        && typeof (candidate as Storage).getItem === 'function'
+        && typeof (candidate as Storage).setItem === 'function'
+        && typeof (candidate as Storage).removeItem === 'function'
+      ) {
+        return candidate as Storage;
+      }
+    } catch {
+      // This source is unreadable -> try the next one.
+    }
+  }
+  return undefined;
+}
+
+/** Current local opt-in state. False when no storage is reachable (fail closed). */
 export function getLabOptIn(): boolean {
-  return typeof window !== 'undefined' && !!window.localStorage.getItem(LAB_OPT_IN_KEY);
+  const storage = getOptInStorage();
+  if (!storage) return false;
+  try {
+    return !!storage.getItem(LAB_OPT_IN_KEY);
+  } catch {
+    // A throwing read means we cannot prove the user opted in -> hide the lab.
+    return false;
+  }
 }
 
 /**
@@ -103,12 +147,17 @@ export function getLabOptIn(): boolean {
  * Always succeeds silently — side effects are cheap enough to retry.
  */
 export function setLabOptIn(enabled: boolean): void {
-  if (typeof window !== 'undefined') {
+  const storage = getOptInStorage();
+  if (!storage) return;
+  try {
     if (enabled) {
-      window.localStorage.setItem(LAB_OPT_IN_KEY, '1');
+      storage.setItem(LAB_OPT_IN_KEY, '1');
     } else {
-      window.localStorage.removeItem(LAB_OPT_IN_KEY);
+      storage.removeItem(LAB_OPT_IN_KEY);
     }
+  } catch {
+    // Quota / disabled storage: the in-memory hook state still reflects the
+    // intent for this session, so a failed write must not throw into React.
   }
 }
 
