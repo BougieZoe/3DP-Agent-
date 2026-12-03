@@ -16,9 +16,9 @@ import { spawn } from "node:child_process";
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { currentDir } from "../../../currentDir.js";
 import { CapabilityError } from "../types.js";
 import type {
   ProviderCapabilities,
@@ -174,8 +174,10 @@ export class ColmapProvider implements ReconstructionProvider {
   }
 
   private pipelineScript(): string {
-    // Resolved relative to this module so a relocated checkout still works.
-    return path.join(path.dirname(fileURLToPath(import.meta.url)), "colmapPipeline.mjs");
+    // Resolved relative to this module so a relocated checkout still works. `currentDir`
+    // covers both runtimes: the source folder under tsx/ESM and the bundle folder
+    // (`dist/`) for the esbuild CJS build, where `colmapPipeline.mjs` is copied.
+    return path.join(currentDir, "colmapPipeline.mjs");
   }
 
   async submit(job: ReconstructionJob): Promise<ProviderSubmitResult> {

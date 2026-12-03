@@ -18,9 +18,9 @@ import { spawn } from "node:child_process";
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { currentDir } from "../../../currentDir.js";
 import { CapabilityError } from "../types.js";
 import { SUPPORTED_SCALE_KINDS } from "../scaleCalibration.js";
 import type {
@@ -85,7 +85,9 @@ export class ApplePhotogrammetryProvider implements ReconstructionProvider {
   constructor(options: { workRoot: string; binDir?: string; detail?: string; version?: string }) {
     this.workRoot = options.workRoot;
     this.binDir = options.binDir ?? path.join(options.workRoot, "..", "bin");
-    this.sourceDir = path.dirname(fileURLToPath(import.meta.url));
+    // `currentDir` resolves to this folder under tsx/ESM and to the bundle folder
+    // (`dist/`) for the esbuild CJS build, where the Swift sources are copied.
+    this.sourceDir = currentDir;
     const requested = options.detail ?? process.env.RECON_APPLE_DETAIL ?? "medium";
     // An unknown detail level would otherwise fall through to Swift's default branch and
     // produce a mesh of a quality nobody asked for.
