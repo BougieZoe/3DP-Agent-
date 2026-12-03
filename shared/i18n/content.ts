@@ -93,6 +93,13 @@ export interface ContentEntry {
   en: string;
   ja: string;
   zh: string;
+  /**
+   * Machine-facing copy that never reaches the end user — LLM prompt templates
+   * and similar. Excluded from multi-language coverage on purpose: translating
+   * these changes what the model is instructed to do, not what a person reads,
+   * and `{language}` already carries the UI language at call time.
+   */
+  internal?: true;
   // Translated progressively; absent means "fall back to English for now".
   ko?: string;
   de?: string;

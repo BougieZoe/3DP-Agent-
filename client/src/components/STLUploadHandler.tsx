@@ -1,8 +1,7 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { createMeshFromGeometry } from '@/lib/stlLoader';
 import { loadModelFile } from '@/lib/modelLoader';
-import { Language } from '@/lib/i18n';
-import { pickLang } from '@shared/i18n/content';
+import { Language, getTranslation } from '@/lib/i18n';
 import { fromThreeBufferGeometry, type UnifiedAnalysis } from '@/analysis';
 import { analyzeWithTelemetry } from '@/lib/analysisProfiling';
 import { normalizeModelGeometry } from '@/lib/modelNormalization';
@@ -82,74 +81,6 @@ interface STLUploadHandlerProps {
   onAutoLoadConsumed?: () => void;
 }
 
-const labels = {
-  en: {
-    invalidFile: 'Invalid file type — STL, OBJ or 3MF required',
-    parseFailed: 'Parse failed: ',
-    unknownError: 'Unknown error',
-    uploadFailed: 'Failed to load file — see console for details',
-    loading: 'LOADING',
-    fileSize: 'FILE SIZE',
-    parsing: 'PARSING GEOMETRY...',
-    computing: 'COMPUTING NORMALS...',
-    analyzing: 'RUNNING ANALYSIS...',
-    complete: 'COMPLETE ✓',
-    error: 'ERROR',
-    drop: '[  DROP  ]',
-    stl: 'STL · OBJ · 3MF',
-    releaseToUpload: '— RELEASE TO UPLOAD —',
-    dropModel1: 'Drop a model.',
-    dropModel2: "Let's look inside.",
-    browseFiles: 'or browse files',
-    localOnly: 'Analysed in this browser — the mesh is never uploaded.',
-    replaceModel: 'Replace',
-    units: 'UNITS',
-  },
-  ja: {
-    invalidFile: '無効なファイル形式 — STL・OBJ・3MFが必要です',
-    parseFailed: '解析失敗: ',
-    unknownError: '不明なエラー',
-    uploadFailed: 'ファイルの読み込みに失敗しました — コンソールを確認してください',
-    loading: '読み込み中',
-    fileSize: 'ファイルサイズ',
-    parsing: 'ジオメトリを解析中...',
-    computing: ' 法線を計算中...',
-    analyzing: '分析を実行中...',
-    complete: '完了 ✓',
-    error: 'エラー',
-    drop: '[  ドロップ  ]',
-    stl: 'STL · OBJ · 3MF',
-    releaseToUpload: '— リリースしてアップロード —',
-    dropModel1: 'モデルを、ここに。',
-    dropModel2: '中を、見ていく。',
-    browseFiles: 'またはファイルを選ぶ',
-    localOnly: 'このブラウザ内で解析 — メッシュは送信されません。',
-    replaceModel: '差し替え',
-    units: '単位',
-  },
-  zh: {
-    invalidFile: '无效的文件类型 — 需要 STL、OBJ 或 3MF',
-    parseFailed: '解析失败: ',
-    unknownError: '未知错误',
-    uploadFailed: '文件加载失败 — 详情见控制台',
-    loading: '加载中',
-    fileSize: '文件大小',
-    parsing: '正在解析几何体...',
-    computing: '正在计算法线...',
-    analyzing: '正在运行分析...',
-    complete: '完成 ✓',
-    error: '错误',
-    drop: '[  放下  ]',
-    stl: 'STL · OBJ · 3MF',
-    releaseToUpload: '— 释放以上传 —',
-    dropModel1: '模型，放这儿。',
-    dropModel2: '我们看看里面。',
-    browseFiles: '或点击选择文件',
-    localOnly: '全程在浏览器本地解析 — 模型不会上传。',
-    replaceModel: '替换模型',
-    units: '单位',
-  },
-};
 
 export function STLUploadHandler({ onModelsLoaded, onError, language = 'en', units, onUnitsChange, materialFamily = 'fdm', material, compact = false, autoLoadFile = null, onAutoLoadConsumed }: STLUploadHandlerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -165,7 +96,30 @@ export function STLUploadHandler({ onModelsLoaded, onError, language = 'en', uni
     if (timerIdRef.current !== null) window.clearInterval(timerIdRef.current);
     timerIdRef.current = id;
   };
-  const t = pickLang(labels, language);
+  // UI strings live in the shared catalogue. `t` keeps the JSX call sites
+  // terse and pins every label this surface needs in one place.
+  const t = {
+    invalidFile: getTranslation(language, 'upload.invalidFile'),
+    parseFailed: getTranslation(language, 'upload.parseFailed'),
+    unknownError: getTranslation(language, 'upload.unknownError'),
+    uploadFailed: getTranslation(language, 'upload.uploadFailed'),
+    loading: getTranslation(language, 'upload.loading'),
+    fileSize: getTranslation(language, 'upload.fileSize'),
+    parsing: getTranslation(language, 'upload.parsing'),
+    computing: getTranslation(language, 'upload.computing'),
+    analyzing: getTranslation(language, 'upload.analyzing'),
+    complete: getTranslation(language, 'upload.complete'),
+    error: getTranslation(language, 'upload.error'),
+    drop: getTranslation(language, 'upload.drop'),
+    stl: getTranslation(language, 'upload.stl'),
+    releaseToUpload: getTranslation(language, 'upload.releaseToUpload'),
+    dropModel1: getTranslation(language, 'upload.dropModel1'),
+    dropModel2: getTranslation(language, 'upload.dropModel2'),
+    browseFiles: getTranslation(language, 'upload.browseFiles'),
+    localOnly: getTranslation(language, 'upload.localOnly'),
+    replaceModel: getTranslation(language, 'upload.replaceModel'),
+    units: getTranslation(language, 'upload.units'),
+  };
 
   const log = (msg: string) => setProgress(p => [...p, msg]);
 
