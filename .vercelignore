@@ -20,3 +20,12 @@ __pycache__
 .env
 .env.*
 .vercel
+
+# Python deps belong to the local CAD bridge, never to the Vercel build.
+# While this file was visible, Vercel ran `uv pip install` on every build using
+# the image's CPython 3.15, and failed because cadquery-ocp-novtk ships wheels
+# only up to cp314. `.python-version` does not influence that install step, so
+# the file is excluded rather than version-pinned. Nothing deployed from this
+# repo imports these packages: api/ holds only TypeScript functions.
+# If Python functions are ever added to Vercel, this entry must be revisited.
+requirements.txt
