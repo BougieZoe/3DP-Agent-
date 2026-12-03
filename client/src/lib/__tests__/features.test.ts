@@ -43,6 +43,24 @@ describe("resolveEffectiveTier", () => {
     expect(await resolveEffectiveTier()).toBeUndefined();
   });
 
+  // A 200 proves nothing on its own: the dev server (and Vercel's SPA fallback)
+  // answer unknown paths with index.html. Accepting that would make res.json()
+  // throw into the generic catch and hide the real misconfiguration.
+  it("treats a 200 HTML fallback as unavailable", async () => {
+    globalThis.fetch = () => Promise.resolve(new Response("<!doctype html><html></html>", {
+      status: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    })) as typeof fetch;
+    expect(await resolveEffectiveTier()).toBeUndefined();
+  });
+
+  it("treats a JSON body with no content-type as unavailable", async () => {
+    globalThis.fetch = () => Promise.resolve(new Response(JSON.stringify({ photoToCad: { tier: "lab" } }), {
+      status: 200,
+    })) as typeof fetch;
+    expect(await resolveEffectiveTier()).toBeUndefined();
+  });
+
   it("rejects an unrecognised server tier", async () => {
     globalThis.fetch = () => Promise.resolve(jsonResponse({ photoToCad: { tier: "beta" } })) as typeof fetch;
     expect(await resolveEffectiveTier()).toBeUndefined();

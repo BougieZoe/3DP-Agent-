@@ -50,6 +50,18 @@ export async function resolveServerTier(): Promise<Tier | undefined> {
       console.warn('[features] GET /api/config/features returned non-200');
       return undefined;
     }
+    // A 200 is not proof of the contract: a dev server or an SPA fallback can
+    // answer with index.html, and res.json() would then reject into the catch
+    // below under a misleading "failed to load" message. Checking the media type
+    // first keeps the log honest about what actually went wrong.
+    const contentType = res.headers?.get?.('content-type') ?? '';
+    if (!contentType.toLowerCase().includes('json')) {
+      console.warn(
+        `[features] ${FEATURES_KEY} answered with "${contentType || 'no content-type'}" instead of JSON`,
+      );
+      return undefined;
+    }
+
     const body = (await res.json()) as FeaturesResponse;
     const rawTier = typeof body?.photoToCad?.tier === 'string' ? body.photoToCad.tier : '';
     if (!TIERS.includes(rawTier as Tier)) {
