@@ -47,8 +47,8 @@ paths:
                   - asset_id: ast_002
                     role: detail
                 scale_reference:
-                  kind: calibration_board
-                  known_mm: 50
+                  kind: reference_object
+                  spec_id: a4
               output:
                 formats: [step, stl, glb]
                 units: mm
@@ -216,27 +216,54 @@ components:
                     example: overview
             scale_reference:
               type: object
-              description: >
+              description: |
                 Pins the reconstruction to a real-world size. Photogrammetry reconstructs up to
                 similarity, so the reference is applied as a geometry correction after
-                reconstruction; it is not an engine hint. Supported kinds are
-                `known_dimension` and `two_point`. `calibration_board` is not supported in v1:
-                marker detection is not implemented, and guessing a board pose would silently
-                hand back a wrongly-scaled part.
+                reconstruction; it is not an engine hint.
+
+                Supported kinds:
+
+                - `known_dimension` — `known_mm` is the extent of the mesh along `axis`.
+                - `two_point` — `known_mm` is the distance between `points[0]` and `points[1]`.
+                - `reference_object` — the mesh is searched for a printed sheet of a standard
+                  size and that sheet's own long edge becomes the truth: `a4` is 297 x 210 mm
+                  (ISO 216), `card` is 85.60 x 53.98 mm (ISO/IEC 7810 ID-1). Detection is purely
+                  geometric — triangle normals, coplanarity, aspect ratio, rectangle fill — with
+                  no OCR, colour or texture matching, so it cannot read a label and cannot tell
+                  two same-sized sheets apart. A sheet that is folded, occluded beyond
+                  recognition, or absent fails with `REFERENCE_NOT_FOUND` rather than returning
+                  a guessed size. The calibration actually applied is the same arithmetic as an
+                  explicit `two_point` reference between the detected long-edge endpoints, and
+                  is reported as `two_point` in `scale.source`.
+
+                `calibration_board` is not supported in v1: marker detection is not implemented,
+                and guessing a board pose would silently hand back a wrongly-scaled part. It is
+                refused with `SCALE_REFERENCE_UNSUPPORTED`.
               properties:
                 kind:
                   type: string
-                  enum: [known_dimension, two_point]
+                  enum: [known_dimension, two_point, reference_object]
                   example: known_dimension
                 known_mm:
                   type: number
-                  description: The known length, in millimetres.
+                  description: >
+                    The known length, in millimetres. Required for `known_dimension` and
+                    `two_point`. Optional for `reference_object`, where the recognised sheet's
+                    standard long edge is the truth; pass it only to override a sheet that is
+                    not what it claims to be.
                   example: 120.5
                 axis:
                   type: string
                   enum: [x, y, z]
-                  description: Required for kind=known_dimension — the mesh extent known_mm measures.
+                  description: Required for kind=known_dimension — the mesh extent known_mm measures. Ignored for other kinds.
                   example: x
+                spec_id:
+                  type: string
+                  enum: [a4, card]
+                  description: >
+                    For kind=reference_object — which standard sheet to look for. Omitting it
+                    accepts whichever known reference the detector finds.
+                  example: a4
                 points:
                   type: array
                   description: Required for kind=two_point — the two mesh points whose distance is known_mm.
@@ -249,7 +276,7 @@ components:
                       y: { type: number }
                       z: { type: number }
                     required: [x, y, z]
-              required: [kind, known_mm]
+              required: [kind]
         output:
           type: object
           properties:
@@ -395,7 +422,10 @@ components:
       properties:
         source:
           type: string
-          description: '`axis:x` | `axis:y` | `axis:z` | `two_point`'
+          description: >
+            `axis:x` | `axis:y` | `axis:z` | `two_point`. A `reference_object` request is
+            reported as `two_point`, because the detected sheet degrades to the two endpoints of
+            its long edge before the factor is computed.
           example: axis:x
         known_mm:
           type: number
@@ -488,8 +518,11 @@ components:
           type: string
           description: >
             Stable machine-readable identifier. Scale-related values: SCALE_REFERENCE_UNSUPPORTED
-            (kind not calibratable, e.g. calibration_board), SCALE_REFERENCE_INVALID (axis or
-            points missing/malformed), SCALE_REFERENCE_DEGENERATE (selected extent is zero),
+            (kind not calibratable, e.g. calibration_board), SCALE_REFERENCE_INVALID (axis,
+            points or spec_id missing/malformed), REFERENCE_NOT_FOUND (kind=reference_object
+            found no sheet matching spec_id; the error message carries the nearest candidate's
+            aspect / outline / fill / planarity ratios so the caller can see why it lost),
+            SCALE_REFERENCE_DEGENERATE (selected extent is zero),
             SCALE_REFERENCE_UNAVAILABLE (no mesh to calibrate), SCALE_APPLY_FAILED.
           example: ENGINE_NOT_AVAILABLE
         message:

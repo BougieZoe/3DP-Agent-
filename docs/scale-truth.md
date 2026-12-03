@@ -14,6 +14,11 @@ AIGC:
 Status: **detector + CLI validated on synthetic meshes with known ground truth; not yet run
 against a real photo set.**
 
+The detector is reachable from the HTTP capability as `scale_reference.kind=reference_object`
+with `spec_id: a4 | card` (see `docs/openapi.v1.yaml`). In that path it runs before the scale
+factor is computed and fails closed with `REFERENCE_NOT_FOUND` — never falling back to a guessed
+size, so a mis-detection surfaces as a refused job instead of a confidently wrong millimetre.
+
 Photogrammetry returns geometry, not physics. A mesh built from twelve phone photos has no unit:
 its coordinates could be millimetres, or metres, or nothing at all. Every downstream number that
 matters — wall thickness, bridging distance, whether a part fits — is meaningless until the mesh

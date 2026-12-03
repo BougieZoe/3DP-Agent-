@@ -113,6 +113,17 @@ as an engine hint — which is why it behaves identically for every provider.
 
 - `known_dimension` — `known_mm` is the mesh extent along `axis` (`x` / `y` / `z`).
 - `two_point` — `known_mm` is the distance between two mesh points.
+- `reference_object` — the mesh is searched for a printed sheet of a standard size and that
+  sheet's own long edge becomes the truth: `a4` is 297 x 210 mm (ISO 216), `card` is
+  85.60 x 53.98 mm (ISO/IEC 7810 ID-1), selected by `spec_id` (omitted means "whichever
+  known reference is found"). `known_mm` becomes optional here and only overrides a sheet
+  that is not what it claims to be. Detection is purely geometric — normals, coplanarity,
+  aspect ratio, rectangle fill — with no OCR, colour or texture matching, so it cannot read a
+  label. A sheet that is folded, occluded beyond recognition, or absent fails with
+  `REFERENCE_NOT_FOUND` instead of returning a guessed size, and the message carries the
+  nearest candidate's ratios so the caller can see why it lost. The applied calibration is
+  the same arithmetic as an explicit two-point reference between the detected long-edge
+  endpoints and is reported as `source: two_point`.
 - Anything else (notably `calibration_board`) returns `SCALE_REFERENCE_UNSUPPORTED`. Marker
   detection is unimplemented, and accepting the field while ignoring it would deliver a
   wrongly-sized part with millimetres written on it.
@@ -330,4 +341,5 @@ a stub success is worse than an endpoint that is honestly absent.
 | v0.1 | 2026-11-26 | Initial draft. Photo-to-CAD as first capability; six hard rules; provider abstraction; tenant field reservation. |
 | v0.2 | 2026-11-26 | Added: STEP as a derived output with its own availability channel and two refusal paths; webhook delivery semantics (one attempt, no retry, signed, URL never echoed); `derived_outputs` on the capability descriptor. Additive only — no v1 field changed meaning. |
 | v0.3 | 2026-11-26 | Added: `known_dimension` / `two_point` scale calibration applied as a post-reconstruction geometry correction, with `scale` reported on the job and the engine mesh preserved as `*.unscaled.stl`. `scale.units` ties the calibrated geometry to `output.units`, so a mesh is never numbered in one unit and labelled in another. `calibration_board` still returns `SCALE_REFERENCE_UNSUPPORTED` rather than being silently ignored. Additive only — the only new enum members are `scale_reference.kind` values, plus `scale.units`. |
+| v0.4 | 2026-12-04 | Added: `scale_reference.kind=reference_object` with `spec_id` (`a4` / `card`), calibrating from a printed sheet of standard size detected in the mesh geometry; `REFERENCE_NOT_FOUND` added to the error codes. `known_mm` becomes optional for this kind only — it stays required by `known_dimension` and `two_point`, which OpenAPI cannot express conditionally, so it is documented per kind rather than in `required`. `calibration_board` still returns `SCALE_REFERENCE_UNSUPPORTED`. Additive only — no existing field changed meaning, though one published example had been showing the unsupported `calibration_board` kind and now shows `reference_object`. |
 *（内容由AI生成，仅供参考）*
