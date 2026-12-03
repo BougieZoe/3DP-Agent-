@@ -149,6 +149,15 @@ export default defineConfig({
         xfwd: true,
       },
       // Dev: LLM relay
+      // Runtime feature config lives on the Express server (:3001), not the Go
+      // bridge. Without this proxy the dev server answers with index.html and the
+      // client fails closed, which hides the entry point entirely.
+      "/api/config": {
+        target: "http://127.0.0.1:3001",
+        changeOrigin: true,
+        xfwd: true,
+      },
+
       "/api/llm": {
         target: "http://127.0.0.1:8888",
         changeOrigin: true,
