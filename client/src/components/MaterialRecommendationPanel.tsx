@@ -2,11 +2,13 @@ import { useState, useEffect } from 'react';
 import { PANEL } from '@/lib/visualLanguage';
 import type { MaterialRecommendation, RecommendationResult } from '@/analysis/materialRecommendation';
 import type { MaterialTechnology } from '@shared/domain/material';
+import { getTranslation, type Language } from '@/lib/i18n';
 
 interface MaterialRecommendationPanelProps {
   result: RecommendationResult | null;
   onSelectMaterial: (material: MaterialRecommendation['material']) => void;
   isLoading?: boolean;
+  language?: Language;
 }
 
 const TECHNOLOGY_OPTIONS: Array<{ value: MaterialTechnology; label: string }> = [
@@ -37,16 +39,19 @@ export function MaterialRecommendationPanel({
   result,
   onSelectMaterial,
   isLoading = false,
+  language = 'en',
 }: MaterialRecommendationPanelProps) {
+  const t = (key: Parameters<typeof getTranslation>[1], params?: Record<string, string | number>) =>
+    getTranslation(language, key, params);
   const [selectedTech, setSelectedTech] = useState<MaterialTechnology>('fdm');
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
 
   if (isLoading) {
     return (
       <div className={`${PANEL.bg} backdrop-blur-md ${PANEL.border} ${PANEL.rounded} ${PANEL.padding}`}>
-        <div className={`${PANEL.fontLabel} mb-2`}>Material Recommendations</div>
+        <div className={`${PANEL.fontLabel} mb-2`}>{t('matPanel.title')}</div>
         <div className="flex items-center justify-center h-16">
-          <div className="animate-pulse text-muted-foreground/50">Analyzing...</div>
+          <div className="animate-pulse text-muted-foreground/50">{t('matPanel.analyzing')}</div>
         </div>
       </div>
     );
@@ -55,9 +60,9 @@ export function MaterialRecommendationPanel({
   if (!result || result.recommendations.length === 0) {
     return (
       <div className={`${PANEL.bg} backdrop-blur-md ${PANEL.border} ${PANEL.rounded} ${PANEL.padding}`}>
-        <div className={`${PANEL.fontLabel} mb-2`}>Material Recommendations</div>
+        <div className={`${PANEL.fontLabel} mb-2`}>{t('matPanel.title')}</div>
         <div className="flex items-center justify-center h-16">
-          <span className={`${PANEL.fontTiny} text-muted-foreground/50`}>Load an STL to get recommendations</span>
+          <span className={`${PANEL.fontTiny} text-muted-foreground/50`}>{t('matPanel.loadStl')}</span>
         </div>
       </div>
     );
@@ -67,9 +72,9 @@ export function MaterialRecommendationPanel({
     <div className="backdrop-blur-xl bg-background/60 border border-border/30 rounded-md p-3 space-y-3 shadow-lg shadow-black/20">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className={PANEL.fontLabel}>Material Recommendations</span>
+        <span className={PANEL.fontLabel}>{t('matPanel.title')}</span>
         <span className={`${PANEL.fontTiny} text-muted-foreground/30`}>
-          {result.recommendations.length} found
+          {t('matPanel.found', { count: result.recommendations.length })}
         </span>
       </div>
 
@@ -149,19 +154,19 @@ export function MaterialRecommendationPanel({
                 <div className="grid grid-cols-2 gap-1">
                   {rec.material.tensileStrengthMPa && (
                     <div className={`${PANEL.fontTiny}`}>
-                      <span className="text-muted-foreground/40">Strength: </span>
+                      <span className="text-muted-foreground/40">{t('matPanel.strength')}</span>
                       <span className="text-cyan-400/80">{rec.material.tensileStrengthMPa} MPa</span>
                     </div>
                   )}
                   {rec.material.glassTransitionTempC && (
                     <div className={`${PANEL.fontTiny}`}>
-                      <span className="text-muted-foreground/40">Tg: </span>
+                      <span className="text-muted-foreground/40">{t('matPanel.tg')}</span>
                       <span className="text-cyan-400/80">{rec.material.glassTransitionTempC}°C</span>
                     </div>
                   )}
                   {rec.material.shrinkagePercent !== undefined && rec.material.shrinkagePercent !== null && (
                     <div className={`${PANEL.fontTiny}`}>
-                      <span className="text-muted-foreground/40">Shrinkage: </span>
+                      <span className="text-muted-foreground/40">{t('matPanel.shrinkage')}</span>
                       <span className="text-cyan-400/80">{rec.material.shrinkagePercent}%</span>
                     </div>
                   )}
@@ -175,13 +180,13 @@ export function MaterialRecommendationPanel({
                   }}
                   className="w-full px-3 py-1.5 bg-cyan-400/10 border border-cyan-400/30 rounded text-cyan-400 text-sm hover:bg-cyan-400/20 transition-colors"
                 >
-                  Select {rec.material.name}
+                  {t('matPanel.select', { name: rec.material.name })}
                 </button>
 
                 {/* Alternatives */}
                 {rec.alternatives.length > 0 && (
                   <div className="mt-2">
-                    <div className={`${PANEL.fontTiny} text-muted-foreground/40 mb-1`}>Alternatives:</div>
+                    <div className={`${PANEL.fontTiny} text-muted-foreground/40 mb-1`}>{t('matPanel.alternatives')}</div>
                     <div className="flex gap-1">
                       {rec.alternatives.map(alt => (
                         <button
@@ -207,7 +212,7 @@ export function MaterialRecommendationPanel({
       {/* Filter info */}
       {result.filters.excludedCount > 0 && (
         <div className={`${PANEL.fontTiny} text-muted-foreground/30`}>
-          {result.filters.excludedCount} materials filtered out
+          {t('matPanel.filteredOut', { count: result.filters.excludedCount })}
         </div>
       )}
     </div>

@@ -7686,6 +7686,322 @@ export const MESSAGES = {
     it: "Nessuna chiave API richiesta",
     sv: "Ingen API-nyckel krävs",
   },
+  // --- Home toolbar tooltips / aria labels -----------------------------------
+  "toolbar.toggleMaterialPreview": {
+    en: "Toggle material preview",
+    ja: "マテリアルプレビューの切り替え",
+    zh: "切换材料预览",
+  },
+  "toolbar.materialPreviewOn": {
+    en: "Material preview: on",
+    ja: "マテリアルプレビュー: オン",
+    zh: "材料预览：开",
+  },
+  "toolbar.materialPreviewOff": {
+    en: "Material preview: off",
+    ja: "マテリアルプレビュー: オフ",
+    zh: "材料预览：关",
+  },
+  "toolbar.printMonitor": {
+    en: "Print monitor",
+    ja: "プリントモニター",
+    zh: "打印监控",
+  },
+  "toolbar.printMonitorAria": {
+    en: "Print monitor",
+    ja: "プリントモニター",
+    zh: "打印监控",
+  },
+  "toolbar.agentGraph": {
+    en: "Agent graph",
+    ja: "エージェントグラフ",
+    zh: "智能体执行图",
+  },
+  "toolbar.agentGraphAria": {
+    en: "Agent execution graph",
+    ja: "エージェント実行グラフ",
+    zh: "智能体执行图",
+  },
+  "toolbar.floorYield": {
+    en: "Floor Yield",
+    ja: "フロア良率",
+    zh: "车间良率",
+  },
+  // --- object-context concerns (analysis/context.ts) -------------------------
+  "context.concern.thinWallsStrength": {
+    en: "thin walls are a strength risk",
+    ja: "薄い壁は強度リスクです",
+    zh: "薄壁存在强度风险",
+  },
+  "context.concern.delamLoad": {
+    en: "layer delamination risk (load-bearing)",
+    ja: "積層剥離リスク（荷重支持部）",
+    zh: "层间剥离风险（承重）",
+  },
+  "context.concern.warpageLarge": {
+    en: "large-part warpage risk",
+    ja: "大型部品の反りリスク",
+    zh: "大件翘曲风险",
+  },
+  "context.concern.delamScale": {
+    en: "layer delamination at scale",
+    ja: "大型化による積層剥離",
+    zh: "大尺寸层间剥离",
+  },
+  "context.concern.suctionDetail": {
+    en: "suction will distort fine details",
+    ja: "吸引により細部が変形します",
+    zh: "吸附力会使细节变形",
+  },
+  "context.concern.floatingIslands": {
+    en: "floating islands",
+    ja: "浮島（アイランド）",
+    zh: "孤岛（浮动区域）",
+  },
+  "context.concern.thinWalls": {
+    en: "thin walls",
+    ja: "薄い壁",
+    zh: "薄壁",
+  },
+  "context.concern.overhangs": {
+    en: "overhangs need support",
+    ja: "オーバーハングにはサポートが必要",
+    zh: "悬垂需要支撑",
+  },
+  "context.concern.none": {
+    en: "No application-specific concerns flagged for this object type.",
+    ja: "この用途区分で特有の懸念は検出されませんでした。",
+    zh: "该用途分类未发现特定风险项。",
+  },
+  // --- liquid-cooling concerns (analysis/liquidCooling.ts) -------------------
+  "lc.concern.leak": {
+    en: "⚠ coolant leak risk — pressure walls below ~0.8mm",
+    ja: "\u26a0 冷媒漏れリスク — 圧力壁が約0.8mm未満",
+    zh: "\u26a0 冷却液泄漏风险 — 承压壁厚低于约0.8mm",
+  },
+  "lc.concern.powderTrap": {
+    en: "⚠ internal channel traps metal powder — needs escape holes or it clogs",
+    ja: "\u26a0 内部流路に金属粉末が残留 — 排出孔がないと詰まります",
+    zh: "\u26a0 内部流道会滞留金属粉末 — 需开排粉孔否则堵塞",
+  },
+  "lc.concern.deadEnd": {
+    en: "⚠ enclosed cavity with no exit — coolant cannot flow through",
+    ja: "\u26a0 出口のない閉じた空洞 — 冷媒が流れません",
+    zh: "\u26a0 封闭腔体无出口 — 冷却液无法通过",
+  },
+  "lc.concern.lowSurface": {
+    en: "⚠ low surface-area-to-volume — poor heat exchange for a cooling part",
+    ja: "\u26a0 表面積対体積比が低い — 冷却部品としては放熱性能が不足",
+    zh: "\u26a0 表面积体积比偏低 — 散热性能不足",
+  },
+  "lc.concern.ok": {
+    en: "Channel geometry looks reasonable for liquid cooling.",
+    ja: "流路形状は液冷として妥当です。",
+    zh: "流道几何形态对液冷而言合理。",
+  },
+  // --- material recommendations (analysis/materialRecommendation.ts) --------
+  "mat.reason.geometryFit": {
+    en: "Good geometry fit",
+    ja: "形状の適合性が良好",
+    zh: "几何适配良好",
+  },
+  "mat.reason.applicationMatch": {
+    en: "Matches application requirements",
+    ja: "用途要件に適合",
+    zh: "符合应用需求",
+  },
+  "mat.reason.costEffective": {
+    en: "Cost-effective",
+    ja: "コスト効率が良い",
+    zh: "性价比高",
+  },
+  "mat.reason.successRate": {
+    en: "High print success rate",
+    ja: "造形成功率が高い",
+    zh: "打印成功率高",
+  },
+  "mat.warn.enclosure": {
+    en: "Requires enclosure",
+    ja: "筐体（エンクロージャ）が必要",
+    zh: "需要封闭机箱",
+  },
+  "mat.warn.shrinkage": {
+    en: "High shrinkage risk",
+    ja: "収縮リスクが高い",
+    zh: "收缩风险高",
+  },
+  "mat.warn.hygroscopic": {
+    en: "Hygroscopic - dry before printing",
+    ja: "吸湿性あり - 造形前に乾燥が必要",
+    zh: "吸湿性强 - 打印前需干燥",
+  },
+  "mat.warn.overhang": {
+    en: "Overhangs may need support",
+    ja: "オーバーハングにサポートが必要な場合あり",
+    zh: "悬垂可能需要支撑",
+  },
+  "mat.filter.technology": {
+    en: "Technology: {technology}",
+    ja: "方式: {technology}",
+    zh: "工艺：{technology}",
+  },
+  "mat.filter.budget": {
+    en: "Budget: ${budget}/kg",
+    ja: "予算: ${budget}/kg",
+    zh: "预算：${budget}/kg",
+  },
+  // --- manufacturing recommendations (lib/manufacturingRecommendation.ts) ---
+  "finding.mfgRec.fitsVolume": {
+    en: "Fits within {x}\u00d7{y}\u00d7{z}mm build volume",
+    ja: "{x}\u00d7{y}\u00d7{z}mm の造形範囲に収まります",
+    zh: "尺寸 {x}\u00d7{y}\u00d7{z}mm 在成型范围内",
+  },
+  "finding.mfgWarn.exceedsVolume": {
+    en: "Exceeds build volume by {overflow}mm — requires splitting or larger machine",
+    ja: "造形範囲を {overflow}mm 超過 \u2014 分割か大型機が必要",
+    zh: "超出成型范围 {overflow}mm \u2014 需拆分或更大设备",
+  },
+  "finding.mfgRec.wallExceeds": {
+    en: "Min wall {wall}mm exceeds {process} minimum of {limit}mm",
+    ja: "最小壁厚 {wall}mm は {process} の下限 {limit}mm を上回ります",
+    zh: "最小壁厚 {wall}mm 高于 {process} 下限 {limit}mm",
+  },
+  "finding.mfgWarn.wallMarginal": {
+    en: "Min wall {wall}mm is marginal for {process} (min {limit}mm)",
+    ja: "最小壁厚 {wall}mm は {process} としてぎりぎりです（下限 {limit}mm）",
+    zh: "最小壁厚 {wall}mm 对 {process} 属于临界（下限 {limit}mm）",
+  },
+  "finding.mfgWarn.wallBelow": {
+    en: "Min wall {wall}mm is below {process} minimum of {limit}mm — may fail",
+    ja: "最小壁厚 {wall}mm は {process} の下限 {limit}mm 未満 \u2014 造形失敗のおそれ",
+    zh: "最小壁厚 {wall}mm 低于 {process} 下限 {limit}mm \u2014 可能失败",
+  },
+  "finding.mfgRec.largePartFgf": {
+    en: "Large part ({dim}mm) — FGF is optimal for oversized geometry",
+    ja: "大型部品（{dim}mm）\u2014 特大形状には FGF が最適",
+    zh: "大件（{dim}mm）\u2014 超大几何体以 FGF 最优",
+  },
+  "finding.mfgRec.mediumLargeFgf": {
+    en: "Medium-large part — FGF viable for faster production",
+    ja: "中大部品 \u2014 生産速度重視なら FGF が有効",
+    zh: "中大件 \u2014 FGF 可用于更快生产",
+  },
+  "finding.mfgWarn.smallFgf": {
+    en: "Small part — FGF available but FDM may be more cost-effective",
+    ja: "小型部品 \u2014 FGF も可能ですが FDM の方が低コスト",
+    zh: "小件 \u2014 可用 FGF，但 FDM 更具成本优势",
+  },
+  "finding.mfgRec.standardVolumeFdm": {
+    en: "Standard build volume — FDM is cost-effective",
+    ja: "標準的な造形サイズ \u2014 FDM が低コスト",
+    zh: "标准成型尺寸 \u2014 FDM 性价比高",
+  },
+  "finding.mfgRec.highDetailSla": {
+    en: "High-detail part — SLA provides best surface finish",
+    ja: "高精細部品 \u2014 SLA が最良の表面品位",
+    zh: "高精细件 \u2014 SLA 表面质量最佳",
+  },
+  "finding.mfgRec.metalSmallMedium": {
+    en: "Metal printing available for small-to-medium functional parts",
+    ja: "中小の機能部品は金属造形が可能",
+    zh: "中小型功能件可选用金属打印",
+  },
+  "finding.mfgRec.noSupport": {
+    en: "No support structures needed — good for complex geometry",
+    ja: "サポート不要 \u2014 複雑形状に有利",
+    zh: "无需支撑 \u2014 适合复杂几何",
+  },
+  "finding.mfgRec.largeFormatGoal": {
+    en: "Matches large-format production goal",
+    ja: "大型造形の目的に適合",
+    zh: "符合大尺寸生产目标",
+  },
+  "finding.mfgRec.highDetailGoal": {
+    en: "Matches high-detail requirement",
+    ja: "高精細の要件に適合",
+    zh: "符合高精度需求",
+  },
+  "finding.mfgRec.fastTurnaround": {
+    en: "Fast turnaround for prototyping",
+    ja: "試作向けの短納期",
+    zh: "适合原型快速交付",
+  },
+  "finding.mfgRec.repeatable": {
+    en: "Repeatable process for production runs",
+    ja: "量産で安定した再現性",
+    zh: "适合批量生产的可重复性",
+  },
+  "finding.mfgWarn.severeOverhang": {
+    en: "Severe overhangs will require support structures",
+    ja: "大きなオーバーハングにはサポート構造が必要",
+    zh: "严重悬垂将需要支撑结构",
+  },
+  "finding.mfgRec.noOverhang": {
+    en: "No overhangs — minimal support needed",
+    ja: "オーバーハングなし \u2014 サポートは最小限",
+    zh: "无悬垂 \u2014 支撑需求很低",
+  },
+  "finding.mfgWarn.nonWatertight": {
+    en: "Non-watertight mesh may trap uncured resin",
+    ja: "非水密メッシュは未硬化レジンが残留する可能性",
+    zh: "非水密网格可能滞留未固化树脂",
+  },
+  "finding.mfgHeuristicBadge": {
+    en: "HEURISTIC",
+    ja: "ヒューリスティック",
+    zh: "启发式",
+  },
+  // --- material recommendation panel chrome ---------------------------------
+  "matPanel.title": {
+    en: "Material Recommendations",
+    ja: "材料の推奨",
+    zh: "材料推荐",
+  },
+  "matPanel.analyzing": {
+    en: "Analyzing...",
+    ja: "分析中...",
+    zh: "分析中...",
+  },
+  "matPanel.loadStl": {
+    en: "Load an STL to get recommendations",
+    ja: "STL を読み込むと推奨が表示されます",
+    zh: "载入 STL 后查看推荐",
+  },
+  "matPanel.found": {
+    en: "{count} found",
+    ja: "{count} 件",
+    zh: "共 {count} 项",
+  },
+  "matPanel.strength": {
+    en: "Strength: ",
+    ja: "強度: ",
+    zh: "强度：",
+  },
+  "matPanel.tg": {
+    en: "Tg: ",
+    ja: "Tg: ",
+    zh: "Tg：",
+  },
+  "matPanel.shrinkage": {
+    en: "Shrinkage: ",
+    ja: "収縮率: ",
+    zh: "收缩率：",
+  },
+  "matPanel.select": {
+    en: "Select {name}",
+    ja: "{name} を選択",
+    zh: "选择 {name}",
+  },
+  "matPanel.alternatives": {
+    en: "Alternatives:",
+    ja: "代替候補:",
+    zh: "替代方案：",
+  },
+  "matPanel.filteredOut": {
+    en: "{count} materials filtered out",
+    ja: "{count} 件の材料を除外",
+    zh: "已过滤 {count} 种材料",
+  },
 
 } as const;
 

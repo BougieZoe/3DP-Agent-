@@ -44,3 +44,72 @@ describe('recommendMaterials overhang warning', () => {
     }
   });
 });
+
+// Copy emitted by the catalog keys mat.reason.costEffective / mat.warn.overhang.
+const COPY = {
+  en: { cost: 'Cost-effective', overhang: OVERHANG_WARNING },
+  ja: { cost: 'コスト効率が良い', overhang: 'オーバーハングにサポートが必要な場合あり' },
+  zh: { cost: '性价比高', overhang: '悬垂可能需要支撑' },
+} as const;
+
+function recommendIn(language: 'en' | 'ja' | 'zh') {
+  return recommendMaterials(
+    { technology: 'fdm', model: tallCylinderModel(true), topN: 3 },
+    undefined,
+    language,
+  );
+}
+
+function copyOf(result: ReturnType<typeof recommendIn>): string[] {
+  return result.recommendations.flatMap((r) => [...r.reasons, ...r.warnings]);
+}
+
+describe('recommendMaterials language switching', () => {
+  it('keeps count, order, scores and filter decisions identical across en/ja/zh', () => {
+    const en = recommendIn('en');
+    const ja = recommendIn('ja');
+    const zh = recommendIn('zh');
+
+    expect(en.recommendations.length).toBeGreaterThan(0);
+    expect(ja.recommendations).toHaveLength(en.recommendations.length);
+    expect(zh.recommendations).toHaveLength(en.recommendations.length);
+
+    const names = en.recommendations.map((r) => r.material.name);
+    expect(ja.recommendations.map((r) => r.material.name)).toEqual(names);
+    expect(zh.recommendations.map((r) => r.material.name)).toEqual(names);
+
+    const scores = en.recommendations.map((r) => r.score);
+    expect(ja.recommendations.map((r) => r.score)).toEqual(scores);
+    expect(zh.recommendations.map((r) => r.score)).toEqual(scores);
+
+    expect(ja.filters.excludedCount).toBe(en.filters.excludedCount);
+    expect(zh.filters.excludedCount).toBe(en.filters.excludedCount);
+    expect(ja.filters.technology).toBe(en.filters.technology);
+    expect(zh.filters.technology).toBe(en.filters.technology);
+
+    // Same number of reason/warning slots per recommendation — only the copy differs.
+    en.recommendations.forEach((rec, i) => {
+      expect(ja.recommendations[i].reasons).toHaveLength(rec.reasons.length);
+      expect(zh.recommendations[i].reasons).toHaveLength(rec.reasons.length);
+      expect(ja.recommendations[i].warnings).toHaveLength(rec.warnings.length);
+      expect(zh.recommendations[i].warnings).toHaveLength(rec.warnings.length);
+    });
+  });
+
+  it('localizes reasons and warnings while leaving no English copy behind', () => {
+    for (const language of ['en', 'ja', 'zh'] as const) {
+      const copy = copyOf(recommendIn(language));
+      expect(copy, language).toContain(COPY[language].cost);
+      expect(copy, language).toContain(COPY[language].overhang);
+      if (language !== 'en') {
+        expect(copy, language).not.toContain(COPY.en.cost);
+        expect(copy, language).not.toContain(COPY.en.overhang);
+      }
+    }
+
+    const en = copyOf(recommendIn('en'));
+    expect(copyOf(recommendIn('ja'))).not.toEqual(en);
+    expect(copyOf(recommendIn('zh'))).not.toEqual(en);
+    expect(copyOf(recommendIn('ja'))).not.toEqual(copyOf(recommendIn('zh')));
+  });
+});
