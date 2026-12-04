@@ -193,7 +193,16 @@ function scanCatalog() {
   const perLang = Object.fromEntries(LANGS.map((l) => [l, 0]));
   const missing = Object.fromEntries(LANGS.map((l) => [l, []]));
   const baselineGaps = [];
+  // Entries flagged `internal: true` are machine-facing copy (LLM prompt
+  // templates) that never reaches the user, so they are not part of the
+  // translation target. Counting them as "missing" turned a design decision
+  // into a permanent coverage deficit.
+  const internalKeys = [];
   for (const [, key, body] of blocks) {
+    if (/\binternal\s*:\s*true\b/.test(body)) {
+      internalKeys.push(key);
+      continue;
+    }
     for (const lang of LANGS) {
       const m = body.match(new RegExp(`(?:^|[\\s{,])${lang}:\\s*"((?:[^"\\\\]|\\\\.)*)"`));
       if (m && m[1].trim()) {
@@ -231,7 +240,7 @@ function scanCatalog() {
     missing[lang] = missing[lang].filter((k) => !keys.includes(k));
   }
 
-  return { total: blocks.length, perLang, missing, baselineGaps, overlays: Object.fromEntries(
+  return { total: blocks.length - internalKeys.length, internalKeys, perLang, missing, baselineGaps, overlays: Object.fromEntries(
     Object.entries(overlayCounts).map(([l, k]) => [l, k.length]),
   ) };
 }
@@ -247,7 +256,8 @@ if (asJson) {
 
 const pct = (n) => `${((n / Math.max(1, catalog.total)) * 100).toFixed(1)}%`;
 
-console.log(`\ni18n audit — ${catalog.total} catalogue keys, ${LANGS.length} languages\n`);
+console.log(`\ni18n audit — ${catalog.total} translatable catalogue keys, ${LANGS.length} languages`);
+console.log(`(${catalog.internalKeys.length} internal / machine-facing keys excluded: ${catalog.internalKeys.join(', ')})\n`);
 console.log('Coverage per language:');
 for (const lang of LANGS) {
   const done = catalog.perLang[lang];
