@@ -7675,6 +7675,17 @@ export const MESSAGES = {
     it: "Salva chiavi",
     sv: "Spara nycklar",
   },
+  "apiKey.noKeyRequired": {
+    en: "No API key required",
+    ja: "API キーは不要です",
+    zh: "无需 API 密钥",
+    ko: "API 키가 필요하지 않습니다",
+    de: "Kein API-Schlüssel erforderlich",
+    es: "No se requiere clave de API",
+    fr: "Aucune clé API requise",
+    it: "Nessuna chiave API richiesta",
+    sv: "Ingen API-nyckel krävs",
+  },
 
 } as const;
 

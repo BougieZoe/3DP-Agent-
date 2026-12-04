@@ -15,6 +15,8 @@ export interface AIProviderMetadata {
   label: string;
   shortLabel: string;
   keyPlaceholder: string;
+  // i18n message key for the placeholder; takes precedence over keyPlaceholder
+  keyPlaceholderKey?: string;
   color: string; // hex color for inline style
 }
 
@@ -59,6 +61,7 @@ export const AI_PROVIDERS: readonly AIProviderMetadata[] = [
     label: 'AMD Cloud',
     shortLabel: 'AMD',
     keyPlaceholder: 'No API key required',
+    keyPlaceholderKey: 'apiKey.noKeyRequired',
     color: '#f87171', // red-400
   },
   {

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getAPIKeys, saveAPIKeys, getSelectedProvider, setSelectedProvider } from '@/lib/apiKeys';
 import { Language, getTranslation } from '@/lib/i18n';
+import type { TranslationKey } from '@/lib/i18n';
 import { AI_PROVIDERS } from '@shared/domain/providers';
 
 interface APIKeyModalProps {
@@ -151,7 +152,7 @@ export function APIKeyModal({ onClose, language }: APIKeyModalProps) {
                   type={showKeys[provider.id] ? 'text' : 'password'}
                   value={keys[provider.id] || ''}
                   onChange={(e) => setKeys(prev => ({ ...prev, [provider.id]: e.target.value }))}
-                  placeholder={provider.keyPlaceholder}
+                  placeholder={provider.keyPlaceholderKey ? getTranslation(language, provider.keyPlaceholderKey as TranslationKey) : provider.keyPlaceholder}
                   className="flex-1 bg-background border border-border rounded px-3 py-2 text-sm font-mono"
                 />
                 <button
