@@ -93,8 +93,11 @@ describe('message catalogue', () => {
 
     // failurePredictor.* is analysis copy, so it is excluded by name: the bare
     // `failure` key shares its prefix but is chrome.
+    // Machine-facing entries (internal: true) are prompt templates, not chrome:
+    // they are never shown to a person and stay en/ja/zh only.
     const chromeKeys = keys.filter(
       (key) =>
+        !isInternal(key) &&
         !key.startsWith('failurePredictor') &&
         CHROME_PREFIXES.some((p) => key.startsWith(p)),
     );
@@ -115,7 +118,10 @@ describe('message catalogue', () => {
     // Invariant, not a snapshot of today's keys: every entry that tells the
     // model what to do must carry the flag, and the flag must never be used on
     // user-visible copy (which would silently exempt it from coverage).
-    const unprefixedInternal = internalKeys.filter((key) => !key.startsWith('prompt.'));
+    const MACHINE_PREFIXES = ['prompt.', 'vision.'];
+    const unprefixedInternal = internalKeys.filter(
+      (key) => !MACHINE_PREFIXES.some((prefix) => key.startsWith(prefix)),
+    );
     expect(unprefixedInternal).toEqual([]);
 
     const promptKeysMissingFlag = keys.filter(

@@ -737,7 +737,6 @@ export const KO: Record<string, string> = {
   "chat.assessment.warningOverhang": "\n— 45°를 넘는 면이 {faces}개입니다. 서포트를 정하기 전에 방향을 검토해 볼 만합니다.",
   "chat.assessment.warningTail": "\n\n어떤 부분을 자세히 볼까요?",
   "chat.assessment.good": "\n\n형상이 깔끔합니다 — 벽 두께와 오버행 모두 허용 범위입니다. 출력 위험이 낮습니다.\n\n재료, 설정, 아니면 다른 부분을 이야기해 볼까요?",
-  "vision.langInstr": "\n\n{language}로 답변하세요. 자연스럽고 전문적인 {language} 용어를 사용하세요. 현재 인터페이스 언어는 {language}입니다.",
   "vision.noAssessment": "사용 가능한 평가가 없습니다",
   "vision.unavailable": "비전 분석을 사용할 수 없습니다(API 키가 설정되지 않았거나 API 호출에 실패했습니다)",
   photoToCadHint: "모든 방향에서 20~30장의 사진을 찍고, A4 용지나 신용카드를 프레임 안에 평평하게 놓으세요. 그 기준물이 결과를 임의 단위가 아닌 밀리미터로 만들어 줍니다.",

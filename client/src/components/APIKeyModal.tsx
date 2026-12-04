@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getAPIKeys, saveAPIKeys, getSelectedProvider, setSelectedProvider } from '@/lib/apiKeys';
-import { Language } from '@/lib/i18n';
-import { pickLang } from '@shared/i18n/content';
+import { Language, getTranslation } from '@/lib/i18n';
 import { AI_PROVIDERS } from '@shared/domain/providers';
 
 interface APIKeyModalProps {
@@ -24,44 +23,6 @@ interface ProviderMeta {
   modelCount: number;
 }
 
-const labels = {
-  en: {
-    header: 'API CONFIG',
-    desc1: 'Keys stored locally in your browser. Relayed through our server per request — never stored server-side.',
-    desc2: 'Add at least one key to unlock AI analysis.',
-    hide: 'HIDE',
-    show: 'SHOW',
-    clear: 'CLR',
-    save: 'SAVE KEYS',
-    saved: '✓ SAVED',
-    models: 'models',
-    more: 'more',
-  },
-  ja: {
-    header: 'API CONFIG',
-    desc1: 'キーローカル保存。リレーのみ、サーバー保存なし。',
-    desc2: 'AI解析にはキーを1つ以上追加してください。',
-    hide: 'HIDE',
-    show: 'SHOW',
-    clear: 'CLR',
-    save: 'SAVE KEYS',
-    saved: '✓ SAVED',
-    models: 'models',
-    more: 'more',
-  },
-  zh: {
-    header: 'API 配置',
-    desc1: '密钥本地保存，仅通过服务器中转，不存储在服务器端。',
-    desc2: '请添加至少一个密钥以解锁 AI 分析功能。',
-    hide: '隐藏',
-    show: '显示',
-    clear: '清除',
-    save: '保存密钥',
-    saved: '✓ 已保存',
-    models: '个模型',
-    more: '更多',
-  }
-};
 
 export function APIKeyModal({ onClose, language }: APIKeyModalProps) {
   const [keys, setKeys] = useState(getAPIKeys());
@@ -140,8 +101,8 @@ export function APIKeyModal({ onClose, language }: APIKeyModalProps) {
     <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
       <div className="bg-card border border-border rounded-lg w-full max-w-md flex flex-col" style={{ maxHeight: '85vh' }}>
         <div className="px-6 pt-6 pb-4 border-b border-border/50">
-          <h2 className="text-lg font-semibold">API Configuration</h2>
-          <p className="text-xs text-muted-foreground/60 mt-1">{pickLang(labels, language).desc1}</p>
+          <h2 className="text-lg font-semibold">{getTranslation(language, 'apiKey.title')}</h2>
+          <p className="text-xs text-muted-foreground/60 mt-1">{getTranslation(language, 'apiKey.desc1')}</p>
         </div>
         <div className="px-6 py-4 flex-1 overflow-y-auto min-h-0">
         
@@ -162,7 +123,7 @@ export function APIKeyModal({ onClose, language }: APIKeyModalProps) {
                 />
                 {provider.label}
                 {activeProvider === provider.id && (
-                  <span className="text-[10px] opacity-70 font-normal">ACTIVE</span>
+                  <span className="text-[10px] opacity-70 font-normal">{getTranslation(language, 'apiKey.active')}</span>
                 )}
                 {meta && meta.modelCount > 0 && (
                   <button
@@ -170,7 +131,7 @@ export function APIKeyModal({ onClose, language }: APIKeyModalProps) {
                     onClick={(e) => { e.preventDefault(); toggleModels(provider.id); }}
                     className="text-[10px] opacity-50 font-normal hover:opacity-80 cursor-pointer"
                   >
-                    [{meta.modelCount} {pickLang(labels, language).models}]
+                    [{meta.modelCount} {getTranslation(language, 'apiKey.models')}]
                     <span className="ml-1">{isExpanded ? '▼' : '▶'}</span>
                   </button>
                 )}
@@ -206,13 +167,13 @@ export function APIKeyModal({ onClose, language }: APIKeyModalProps) {
         </div>
         <div className="px-6 py-4 border-t border-border/50 flex gap-3">
           <button onClick={onClose} className="flex-1 py-2.5 border border-border rounded font-medium">
-            Cancel
+            {getTranslation(language, 'apiKey.cancel')}
           </button>
           <button 
             onClick={handleSave}
             className="flex-1 py-2.5 bg-primary text-primary-foreground rounded font-medium"
           >
-            Save Keys
+            {getTranslation(language, 'apiKey.save')}
           </button>
         </div>
       </div>

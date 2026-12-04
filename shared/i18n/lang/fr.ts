@@ -697,7 +697,6 @@ export const FR: Record<string, string> = {
   "chat.assessment.warningOverhang": "\n— {faces} faces au-delà de 45°. Il vaut la peine d'évaluer l'orientation avant d'engager des supports.",
   "chat.assessment.warningTail": "\n\nQue voulez-vous approfondir ?",
   "chat.assessment.good": "\n\nLa géométrie est propre — épaisseur de paroi et surplombs sont tous deux dans une plage acceptable. Risque d'impression faible.\n\nDe quoi voulez-vous parler : matériau, réglages, ou autre chose ?",
-  "vision.langInstr": "\n\nVeuillez répondre en {language}. Utilisez des termes naturels et professionnels en {language}. La langue actuelle de l'interface est {language}.",
   "vision.noAssessment": "Aucune évaluation disponible",
   "vision.unavailable": "Analyse visuelle indisponible (aucune clé API configurée ou échec de l'appel API)",
   "cad.risk.severeOverhang": "Surplomb sévère",

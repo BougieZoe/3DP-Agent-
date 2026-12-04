@@ -697,7 +697,6 @@ export const ES: Record<string, string> = {
   "chat.assessment.warningOverhang": "\n— {faces} caras por encima de 45°. Conviene evaluar la orientación antes de comprometer soportes.",
   "chat.assessment.warningTail": "\n\n¿En qué quieres profundizar?",
   "chat.assessment.good": "\n\nLa geometría se ve limpia — grosor de pared y voladizos están ambos en rango aceptable. Riesgo de impresión bajo.\n\n¿De qué quieres hablar: material, ajustes u otra cosa?",
-  "vision.langInstr": "\n\nResponde en {language}. Usa términos naturales y profesionales en {language}. El idioma actual de la interfaz es {language}.",
   "vision.noAssessment": "No hay evaluación disponible",
   "vision.unavailable": "Análisis visual no disponible (sin clave API configurada o la llamada a la API falló)",
   "cad.risk.severeOverhang": "Voladizo severo",
