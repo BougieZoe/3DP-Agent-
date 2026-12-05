@@ -52,7 +52,7 @@ import { weldGeometry } from '@/lib/weldGeometry';
 import { thickenMesh, ThickenRejected } from '@/lib/meshThickenClient';
 import { geometryToThreeMf } from '@/lib/threeMf';
 import { LENGTH_UNIT_TO_MM, type LengthUnit } from '@shared/domain/geometry';
-import { CONTENT, translate, SUPPORTED_LANGUAGES } from '@shared/i18n/content';
+import { CONTENT, translate, SUPPORTED_LANGUAGES, LANGUAGE_NAMES } from '@shared/i18n/content';
 import { getActiveProvider, hasAnyKey } from '@/lib/apiKeys';
 import { isWallConfidenceTrusted } from '@/lib/lowConfidence';
 import { Language, getTranslation } from '@/lib/i18n';
@@ -145,6 +145,21 @@ const loadCausalityEngines = () => Promise.all([
 const CausalityPanel = lazy(() => import('@/components/causality/CausalityPanel').then(m => ({ default: m.CausalityPanel })));
 const PatternMemoryPanel = lazy(() => import('@/components/causality/PatternMemoryPanel').then(m => ({ default: m.PatternMemoryPanel })));
 const GeometrySuggestionPanel = lazy(() => import('@/components/causality/GeometrySuggestionPanel').then(m => ({ default: m.GeometrySuggestionPanel })));
+
+/**
+ * One agent run plus how it was produced.
+ * `llm: false` marks a purely deterministic rule-engine run (no vision / no
+ * Jev consensus calls). It is what allows a language switch to be answered
+ * locally and for free, instead of re-spending tokens or showing prose from the
+ * previous language.
+ */
+export interface AgentRunSlot {
+  summary: any;
+  llm: boolean;
+}
+
+/** Stable empty list so `deepSteps` keeps a constant identity between renders. */
+const EMPTY_DEEP_STEPS: Array<{ index: number; label: string; raw: string }> = [];
 
 export interface OrientationAcceptDeps {
   commitModel: (model: UploadedModel) => void;
@@ -447,13 +462,53 @@ export default function Home() {
   const [models, setModels] = useState<UploadedModel[]>([]);
   const [activeFileName, setActiveFileName] = useState<string | null>(null);
   const [quickReport, setQuickReport] = useState('');
-  const [agentRun, setAgentRun] = useState<any | null>(null);
-  const [deepAgentRun, setDeepAgentRun] = useState<any | null>(null);
+  // ── Language-scoped agent output ─────────────────────────────────────────
+  // Every agent result carries prose that belongs to ONE language: the rule
+  // engine composes its sentences from the language it was called with, and the
+  // LLM paths bake the language into the prompt (`Please respond in …`) and keep
+  // the raw answer verbatim. A single shared state therefore rendered the
+  // generation language forever after a language switch. Results are now stored
+  // in per-language slots; only the current language's slot is ever rendered.
+  const [agentRunSlots, setAgentRunSlots] = useState<Partial<Record<Language, AgentRunSlot>>>({});
+  const [deepAgentRunSlots, setDeepAgentRunSlots] = useState<Partial<Record<Language, any>>>({});
+  const [deepStepsSlots, setDeepStepsSlots] = useState<
+    Partial<Record<Language, Array<{ index: number; label: string; raw: string }>>>
+  >({});
+  const [expertReviewSlots, setExpertReviewSlots] = useState<Partial<Record<Language, any>>>({});
   const [agentLoading, setAgentLoading] = useState(false);
   const [deepAnalysisLoading, setDeepAnalysisLoading] = useState(false);
-  const [deepSteps, setDeepSteps] = useState<Array<{ index: number; label: string; raw: string }>>([]);
+  // Which language the in-flight deep run belongs to. The spinner belongs to
+  // that language's card only — switching away must not show "running" for a
+  // language that has no run.
+  const [deepRunningLang, setDeepRunningLang] = useState<Language | null>(null);
   const [deepError, setDeepError] = useState<string | null>(null);
-  const [expertReview, setExpertReview] = useState<any | null>(null);
+  // Languages whose rule-engine summary is being rebuilt locally after a
+  // language switch (deterministic, zero model calls). Suppresses the
+  // "no result in this language yet" placeholder flash.
+  const [agentSlotPending, setAgentSlotPending] = useState<Partial<Record<Language, boolean>>>({});
+  // The language a call was started in can differ from the current one by the
+  // time it resolves; async writers compare against this to avoid cross-slot
+  // contamination.
+  const languageRef = useRef<Language>(language);
+  languageRef.current = language;
+
+  const agentRunSlot = agentRunSlots[language];
+  const agentRun = agentRunSlot?.summary ?? null;
+  const deepAgentRun = deepAgentRunSlots[language] ?? null;
+  const deepSteps = deepStepsSlots[language] ?? EMPTY_DEEP_STEPS;
+  const expertReview = expertReviewSlots[language] ?? null;
+
+  // "We have this result, just not in the language you are reading now." Used
+  // to explain an empty slot instead of silently showing nothing (or, worse,
+  // the other language's prose).
+  const hasForeignAgentRun = useMemo(
+    () => (Object.keys(agentRunSlots) as Language[]).some((l) => l !== language && !!agentRunSlots[l]?.summary),
+    [agentRunSlots, language],
+  );
+  const hasForeignDeepRun = useMemo(
+    () => (Object.keys(deepAgentRunSlots) as Language[]).some((l) => l !== language && !!deepAgentRunSlots[l]),
+    [deepAgentRunSlots, language],
+  );
   const [showHeatmap, setShowHeatmap] = useState(false);
   const [showGhosts, setShowGhosts] = useState(false);
   const [showRisks, setShowRisks] = useState(false);
@@ -580,10 +635,12 @@ export default function Home() {
     setUnits(model.units);
     setActiveFileName(model.fileName);
     setTab('geometry');
-    setAgentRun(null);
+    // A new model invalidates every language slot, not just the current one.
+    setAgentRunSlots({});
     deepAnalysisSeq.current += 1;
-    setDeepAgentRun(null);
-    setExpertReview(null);
+    setDeepAgentRunSlots({});
+    setDeepStepsSlots({});
+    setExpertReviewSlots({});
     setShowHeatmap(false);
     setShowGhosts(false);
     setShowRisks(false);
@@ -698,6 +755,9 @@ export default function Home() {
       }
     }
     setAgentLoading(true);
+    // Capture the language at call time: the run's prose belongs to it and must
+    // land in that slot even if the UI switches language mid-flight.
+    const runLanguage = language;
     try {
       // 1) Deterministic rule engine first — instant, free, always available.
       const ruleSummary = await orchestratorRef.current.runFullAnalysis(
@@ -705,11 +765,11 @@ export default function Home() {
         model.unifiedAnalysis,
         model.fileName,
         canvasRef.current,
-        language,
+        runLanguage,
         mat,
         opts,
       );
-      setAgentRun(ruleSummary);
+      setAgentRunSlots(prev => ({ ...prev, [runLanguage]: { summary: ruleSummary, llm: opts?.llm !== false } }));
 
     } catch (err) {
       console.error('[3DP] Rule analysis failed:', err);
@@ -724,9 +784,14 @@ export default function Home() {
 
   const runDeepAnalysisIfConfigured = async (model: UploadedModel, mat: Material) => {
     const seq = ++deepAnalysisSeq.current;
+    // Language the pipeline is started in. Steps and the final summary are
+    // written into this slot only, so a switch mid-run cannot pollute the new
+    // language's slot (the language-change effect invalidates the run anyway).
+    const runLanguage = language;
     setDeepAnalysisLoading(true);
-    setDeepAgentRun(null);
-    setDeepSteps([]);
+    setDeepRunningLang(runLanguage);
+    setDeepAgentRunSlots(prev => ({ ...prev, [runLanguage]: null }));
+    setDeepStepsSlots(prev => ({ ...prev, [runLanguage]: [] }));
     setDeepError(null);
     const md = unifiedToModelData(model.unifiedAnalysis, model.fileName, mat.overhangThreshold);
     try {
@@ -734,14 +799,14 @@ export default function Home() {
       const agentsModule = await loadAgents();
       const { runDeepAnalysis, getAgentLabel } = agentsModule;
       
-      const result = await runDeepAnalysis(md, language, (step: any, index: number) => {
+      const result = await runDeepAnalysis(md, runLanguage, (step: any, index: number) => {
         if (seq !== deepAnalysisSeq.current) return;
         const agentId = DEEP_STEP_AGENTS[index];
-        setDeepSteps((prev) => [...prev, {
-          index,
-          label: agentId ? getAgentLabelLazy(agentId, language as 'en' | 'ja' | 'zh') : t('deepAnalysis'),
-          raw: step.raw,
-        }]);
+        const label = agentId ? getAgentLabel(agentId, runLanguage) : t('deepAnalysis');
+        setDeepStepsSlots(prev => ({
+          ...prev,
+          [runLanguage]: [...(prev[runLanguage] ?? []), { index, label, raw: step.raw }],
+        }));
       }, mat, (trace: any) => {
         // Fire-and-forget: persist this step's I/O for fine-tuning data
         // collection (server appends to deploy/amd/agent-traces.jsonl).
@@ -754,7 +819,7 @@ export default function Home() {
       });
       if (seq !== deepAnalysisSeq.current) return;
       if (result) {
-        setDeepAgentRun(result);
+        setDeepAgentRunSlots(prev => ({ ...prev, [runLanguage]: result }));
       } else {
         setDeepError(t('deepAnalysisError'));
       }
@@ -762,7 +827,10 @@ export default function Home() {
       console.error('Deep LLM analysis failed:', err);
       if (seq === deepAnalysisSeq.current) setDeepError(t('deepAnalysisError'));
     } finally {
-      if (seq === deepAnalysisSeq.current) setDeepAnalysisLoading(false);
+      if (seq === deepAnalysisSeq.current) {
+        setDeepAnalysisLoading(false);
+        setDeepRunningLang(null);
+      }
     }
   };
 
@@ -776,9 +844,10 @@ export default function Home() {
 
     setMaterialLoading(true);
     setQuickReport('');
-    setAgentRun(null);
+    setAgentRunSlots({});
     deepAnalysisSeq.current += 1;
-    setDeepAgentRun(null);
+    setDeepAgentRunSlots({});
+    setDeepStepsSlots({});
     setRepairVerification(null);
     setRepairMethod(null);
 
@@ -814,7 +883,7 @@ export default function Home() {
     );
 
     if (currentSeq !== materialRequestSeq.current) return;
-    setAgentRun(summary);
+    setAgentRunSlots(prev => ({ ...prev, [language]: { summary, llm: true } }));
 
     const md = unifiedToModelData(newUnified, updatedModel.fileName, newMat.overhangThreshold);
     setQuickReport(generateQuickReport(md, language, newMat));
@@ -832,9 +901,10 @@ export default function Home() {
     const currentSeq = materialRequestSeq.current;
     setMaterialLoading(true);
     setQuickReport('');
-    setAgentRun(null);
+    setAgentRunSlots({});
     deepAnalysisSeq.current += 1;
-    setDeepAgentRun(null);
+    setDeepAgentRunSlots({});
+    setDeepStepsSlots({});
     setRepairVerification(null);
     setRepairMethod(null);
 
@@ -865,7 +935,7 @@ export default function Home() {
       updatedModel.geometry, newUnified, updatedModel.fileName, canvasRef.current, language, newMaterial,
     );
     if (currentSeq !== materialRequestSeq.current) return;
-    setAgentRun(summary);
+    setAgentRunSlots(prev => ({ ...prev, [language]: { summary, llm: true } }));
     setMaterialLoading(false);
   }, [uploadedModel, language]);
 
@@ -876,10 +946,11 @@ export default function Home() {
     unitRequestSeq.current += 1;
     const currentSeq = unitRequestSeq.current;
 
-    setAgentRun(null);
+    setAgentRunSlots({});
     setQuickReport('');
     deepAnalysisSeq.current += 1;
-    setDeepAgentRun(null);
+    setDeepAgentRunSlots({});
+    setDeepStepsSlots({});
 
     // Re-process the ORIGINAL raw geometry (no stacked scales), re-center on
     // the build plate, recompute bounds, then re-run the analysis pipeline.
@@ -919,7 +990,7 @@ export default function Home() {
         updatedModel.geometry, newUnified, updatedModel.fileName, canvasRef.current, language, material,
       );
       if (currentSeq !== unitRequestSeq.current) return;
-      setAgentRun(summary);
+      setAgentRunSlots(prev => ({ ...prev, [language]: { summary, llm: true } }));
     } catch (err) {
       console.error('Agent analysis failed:', err);
     }
@@ -1000,8 +1071,8 @@ export default function Home() {
       analysisRecordId: savedRun?.id ?? null,
     });
     deepAnalysisSeq.current += 1;
-    setDeepAgentRun(null);
-    setDeepSteps([]);
+    setDeepAgentRunSlots({});
+    setDeepStepsSlots({});
     setDeepError(null);
     toast.success(verificationText.summary);
     return { ...outcome, recordId: savedRun?.id ?? null };
@@ -1148,12 +1219,49 @@ export default function Home() {
   }, [uploadedModel, user]);
 
   // Re-generate the rule-based quick report in the current language whenever the
-  // language switches (instant, client-side). LLM-generated prose (agent run,
-  // chat) stays in the language it was generated in.
+  // language switches (instant, client-side). LLM-generated prose has its own
+  // per-language slot and is never re-requested automatically.
   useEffect(() => {
     if (!uploadedModel || !quickReport) return;
     const md = getModelData();
     if (md) setQuickReport(generateQuickReport(md, language, material));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [language]);
+
+  // Agent cards are prose, so they cannot be re-translated in place — they are
+  // stored per language (see agentRunSlots). The deterministic rule pipeline is
+  // free to run again, so when the selected language has no slot yet we compute
+  // it locally and fill that slot. Zero model calls: `llm: false` skips vision
+  // and the Jev early-triage/consensus passes.
+  const ruleRecomputeSeq = useRef(0);
+  useEffect(() => {
+    if (!uploadedModel || !orchestratorRef.current) return;
+    if (agentRunSlots[language]) return;
+    const seq = ++ruleRecomputeSeq.current;
+    setAgentSlotPending((prev) => ({ ...prev, [language]: true }));
+    void (async () => {
+      try {
+        const summary = await orchestratorRef.current!.runFullAnalysis(
+          uploadedModel.geometry,
+          uploadedModel.unifiedAnalysis,
+          uploadedModel.fileName,
+          canvasRef.current,
+          language,
+          material,
+          { llm: false },
+        );
+        if (seq !== ruleRecomputeSeq.current) return;
+        setAgentRunSlots((prev) => (prev[language] ? prev : { ...prev, [language]: { summary, llm: false } }));
+      } catch (err) {
+        console.error('[3DP] Rule re-analysis failed on language switch:', err);
+      } finally {
+        if (seq === ruleRecomputeSeq.current) {
+          setAgentSlotPending((prev) => ({ ...prev, [language]: false }));
+        }
+      }
+    })();
+    // Recompute is keyed on the language only; model/material changes clear or
+    // rewrite the slots through their own paths.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language]);
 
@@ -1901,6 +2009,7 @@ export default function Home() {
                 {modelData ? (
                   <div className="pt-2 flex-1 min-h-[60vh] h-[calc(100vh-220px)] flex flex-col">
                     <ChatPanel
+                      key={language}
                       model={modelData}
                       language={language}
                       material={material}
@@ -2422,6 +2531,28 @@ export default function Home() {
                       </div>
                     )}
 
+                    {/* No agent result for the selected language. Never fall back to another
+                        language's prose — name the language and offer an explicit re-run. */}
+                    {!agentRun && !agentLoading && uploadedModel && (
+                      <div className="border border-dashed border-border/50 rounded-sm p-4 space-y-3">
+                        <div className="text-xs font-mono text-muted-foreground">
+                          {hasForeignAgentRun
+                            ? <>{t('agents')}{' \u00b7 '}{LANGUAGE_NAMES[language]}{' \u00b7 '}{t('verdictModuleUnavailable')}</>
+                            : t('agents')}
+                        </div>
+                        {agentSlotPending[language] ? (
+                          <div className="text-xs font-mono text-primary animate-pulse">{t('recalculating')}</div>
+                        ) : (
+                          <button
+                            onClick={() => { void runAgentAnalysis(uploadedModel, material, { llm: false }); }}
+                            className="text-xs font-mono px-4 py-2 border border-primary/30 text-primary hover:bg-primary/10 rounded-sm transition-all"
+                          >
+                            {t('regenerate')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     {agentRun && !agentLoading && (
                       <>
                         {/* Consensus Score — Jev Decision Engine */}
@@ -2591,7 +2722,7 @@ export default function Home() {
                             <div className="mt-1 text-xs text-muted-foreground/60">{t('deepAnalysisAdvisory')}</div>
                           </div>
                           {!deepAgentRun && (
-                            deepAnalysisLoading ? (
+                            deepAnalysisLoading && deepRunningLang === language ? (
                               <div className="space-y-3">
                                 <div className="flex items-center gap-2 text-xs font-mono text-cyan-400/80">
                                   <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
@@ -2612,13 +2743,18 @@ export default function Home() {
                               </div>
                             ) : (
                               <div className="space-y-2">
+                                {hasForeignDeepRun && (
+                                  <div className="text-xs font-mono text-muted-foreground">
+                                    {LANGUAGE_NAMES[language]}{' \u00b7 '}{t('verdictModuleUnavailable')}
+                                  </div>
+                                )}
                                 {deepError && <div className="text-xs font-mono text-red-400">{deepError}</div>}
                                 <button
                                   onClick={() => {
                                     if (!user) { setShowAccountModal(true); return; }
                                     if (uploadedModel) void runDeepAnalysisIfConfigured(uploadedModel, material);
                                   }}
-                                  disabled={deepAnalysisLoading || !user}
+                                  disabled={(deepAnalysisLoading && deepRunningLang === language) || !user}
                                   className="text-xs font-mono px-4 py-2 border border-primary/30 text-primary hover:bg-primary/10 rounded-sm transition-all disabled:opacity-40"
                                 >
                                   {user ? t('deepAnalysisRun') : t('signInToDeepAnalysis')}
@@ -2645,7 +2781,12 @@ export default function Home() {
                       model={modelData}
                       material={material}
                       objectContext={objectContext}
-                      onReviewChange={setExpertReview}
+                      onReviewChange={(review: any) => {
+                        // The panel reports per-language results; keep them in the slot for the
+                        // language it was generated in so switching never surfaces stale prose.
+                        const slotLanguage = languageRef.current;
+                        setExpertReviewSlots((prev) => ({ ...prev, [slotLanguage]: review }));
+                      }}
                       materialMetrics={(() => {
                         const resin = unifiedAnalysis?.resin?.result;
                         const fgf = unifiedAnalysis?.fgf?.result;

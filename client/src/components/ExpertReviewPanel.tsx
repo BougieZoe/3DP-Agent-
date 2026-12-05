@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { runExpertReview, type ExpertReview } from '@/agents';
 import type { ModelData } from '@/lib/ruleEngine';
 import type { Material } from '@shared/domain/material';
@@ -22,9 +22,19 @@ export function ExpertReviewPanel({ model, material, objectContext, materialMetr
   /** Called with the review whenever it's (re)run — lets the parent include it in the PDF report. */
   onReviewChange?: (review: ExpertReview | null) => void;
 }) {
-  const [review, setReview] = useState<ExpertReview | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // The review is LLM prose in one language, so it is cached per language: a
+  // switch shows that language's own review (or its run button), never the
+  // previous language's text.
+  const [reviews, setReviews] = useState<Partial<Record<Language, ExpertReview>>>({});
+  const [loadingByLang, setLoadingByLang] = useState<Partial<Record<Language, boolean>>>({});
+  const [errorByLang, setErrorByLang] = useState<Partial<Record<Language, string>>>({});
+  const [feedbackByLang, setFeedbackByLang] = useState<Partial<Record<Language, 'up' | 'down'>>>({});
+  const languageRef = useRef<Language>(language);
+  languageRef.current = language;
+
+  const review = reviews[language] ?? null;
+  const loading = loadingByLang[language] ?? false;
+  const error = errorByLang[language] ?? null;
   const t = (key: keyof typeof import('@/lib/i18n').translations.en) => getTranslation(language, key);
 
   const run = async () => {
@@ -32,18 +42,20 @@ export function ExpertReviewPanel({ model, material, objectContext, materialMetr
       onNeedAuth();
       return;
     }
-    setLoading(true);
-    setError(null);
-    setReview(null);
+    const runLanguage = language;
+    setLoadingByLang((prev) => ({ ...prev, [runLanguage]: true }));
+    setErrorByLang((prev) => ({ ...prev, [runLanguage]: undefined }));
+    setReviews((prev) => ({ ...prev, [runLanguage]: undefined }));
     onReviewChange?.(null);
-    const result = await runExpertReview({ model, material, objectContext, materialMetrics, language });
+    const result = await runExpertReview({ model, material, objectContext, materialMetrics, language: runLanguage });
+    setLoadingByLang((prev) => ({ ...prev, [runLanguage]: false }));
     if (result) {
-      setReview(result);
-      onReviewChange?.(result);
+      setReviews((prev) => ({ ...prev, [runLanguage]: result }));
+      // Only hand it to the host when that is still the language on screen.
+      if (runLanguage === languageRef.current) onReviewChange?.(result);
     } else {
-      setError(t('expertReviewError'));
+      setErrorByLang((prev) => ({ ...prev, [runLanguage]: getTranslation(runLanguage, 'expertReviewError') }));
     }
-    setLoading(false);
   };
 
   const severityColor = (s: string) =>
@@ -53,9 +65,9 @@ export function ExpertReviewPanel({ model, material, objectContext, materialMetr
   // is appended to the same agent-trace JSONL that feeds the fine-tuning
   // dataset (deploy/amd/build-dataset.py). Fire-and-forget: on Vercel the
   // endpoint is unmounted, so failures are silently ignored.
-  const [feedback, setFeedback] = useState<'up' | 'down' | null>(null);
+  const feedback = feedbackByLang[language] ?? null;
   const sendFeedback = (rating: 'up' | 'down') => {
-    setFeedback(rating);
+    setFeedbackByLang((prev) => ({ ...prev, [language]: rating }));
     fetch('/api/agent-trace', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

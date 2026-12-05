@@ -6,6 +6,7 @@ import { getLLMProvider } from '@/lib/llmAccess';
 import type { AgentRunSummary } from './types';
 import { getAgentLabel } from './types';
 import type { AgentId, AgentVerdict } from '@shared/domain/agent';
+import type { ContentLang } from '@shared/i18n/content';
 
 // ---------------------------------------------------------------------------
 // Deep LLM analysis layer.
@@ -64,7 +65,7 @@ export function verdictForScore(score: number): AgentVerdict {
 export function mapStepToResult(
   step: AgentStepResult,
   agentId: AgentId,
-  language: string,
+  language: ContentLang,
 ): AgentRunSummary['results'][number] {
   const score = scoreFromParsed(step.parsed) ?? 50;
   const stepConf = step.confidence;
@@ -81,7 +82,7 @@ export function mapStepToResult(
 
   return {
     agentId,
-    agentName: getAgentLabel(agentId, language as 'en' | 'ja' | 'zh'),
+    agentName: getAgentLabel(agentId, language),
     score,
     confidence,
     verdict: verdictForScore(score),
@@ -108,7 +109,7 @@ const STEP_TO_AGENT: Array<{ agentId: AgentId; weight: number }> = [
  */
 export async function runDeepAnalysis(
   model: ModelData,
-  language: string = 'en',
+  language: ContentLang = 'en',
   onStepComplete?: (step: AgentStepResult, index: number) => void,
   material: Material = DEFAULT_MATERIAL,
   trace?: AgentTraceFn,
