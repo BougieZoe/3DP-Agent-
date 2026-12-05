@@ -1,4 +1,5 @@
 import type { UnifiedAnalysis, MetricsResult } from '../analysis/types';
+import { finiteOrNull } from '../analysis/wallThickness';
 import { PROCESS_ENVELOPES } from '@shared/domain/machine';
 import { CONTENT, translate, type ContentLang } from '@shared/i18n/content';
 
@@ -100,7 +101,10 @@ function recommendProcess(
 
   const dims = metrics?.boundingBoxDimensionsMm ?? { x: 0, y: 0, z: 0 };
   const maxDim = getMaxDim(dims);
-  const minWall = metrics?.minWallThicknessMm ?? Infinity;
+  // `null` means "wall thickness not measured" (open shell, inverted winding,
+  // sampler bailed out). It must stay `null`: substituting `Infinity` here made
+  // the wall check pass and rendered `Min wall Infinitymm exceeds ... minimum`.
+  const minWall = finiteOrNull(metrics?.minWallThicknessMm);
   const volume = metrics?.meshVolumeMm3 ?? 0;
   const overhang = metrics?.overhang;
   const isWatertight = validation?.isWatertight ?? true;
@@ -124,15 +128,17 @@ function recommendProcess(
 
   // Wall thickness check
   maxScore += 25;
-  if (minWall >= process.maxWallMm) {
+  if (minWall !== null && minWall >= process.maxWallMm) {
     score += 25;
     reasons.push(translate(CONTENT, 'finding.mfgRec.wallExceeds', language, { wall: minWall.toFixed(2), process: shortName, limit: process.maxWallMm }));
-  } else if (minWall >= process.maxWallMm * 0.6) {
+  } else if (minWall !== null && minWall >= process.maxWallMm * 0.6) {
     score += 12;
     warnings.push(translate(CONTENT, 'finding.mfgWarn.wallMarginal', language, { wall: minWall.toFixed(2), process: shortName, limit: process.maxWallMm }));
-  } else if (minWall !== Infinity && minWall > 0) {
+  } else if (minWall !== null && minWall > 0) {
     warnings.push(translate(CONTENT, 'finding.mfgWarn.wallBelow', language, { wall: minWall.toFixed(2), process: shortName, limit: process.maxWallMm }));
   }
+  // Unmeasured walls earn no wall credit and produce no wall claim — the report
+  // says "not measured" elsewhere instead of inventing a thickness.
 
   // Size-based process affinity
   maxScore += 20;
@@ -155,7 +161,7 @@ function recommendProcess(
       score += 0;
     }
   } else if (process.id === 'sla') {
-    if (maxDim <= 200 && minWall < 1.0) {
+    if (maxDim <= 200 && minWall !== null && minWall < 1.0) {
       score += 20;
       reasons.push(translate(CONTENT, 'finding.mfgRec.highDetailSla', language));
     } else {

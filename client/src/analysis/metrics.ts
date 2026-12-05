@@ -13,6 +13,7 @@ import { getThresholds, type AnalysisThresholds } from './thresholds';
 import {
   computeWallConfidence,
   deriveWtStatus,
+  finiteOrNull,
   sampleWallThickness,
 } from './wallThickness';
 import { computeSurfaceWallThickness } from './surfaceThickness';
@@ -380,16 +381,18 @@ export function computeMetrics(
     surfaceAreaMm2: surfaceArea,
     boundingBoxVolumeMm3: dimX * dimY * dimZ,
     boundingBoxDimensionsMm: { x: dimX, y: dimY, z: dimZ },
-    minWallThicknessMm: minThickness,
-    avgWallThicknessMm: avgThickness,
-    p1WallThicknessMm: p1Thickness,
-    p5WallThicknessMm: p5Thickness,
-    p10WallThicknessMm: p10Thickness,
-    medianWallThicknessMm: medianThickness,
+    // Metrics contract: a wall statistic is a finite number or `null`, never
+    // `Infinity`/`NaN` — the report layer formats these straight into user text.
+    minWallThicknessMm: finiteOrNull(minThickness),
+    avgWallThicknessMm: finiteOrNull(avgThickness),
+    p1WallThicknessMm: finiteOrNull(p1Thickness),
+    p5WallThicknessMm: finiteOrNull(p5Thickness),
+    p10WallThicknessMm: finiteOrNull(p10Thickness),
+    medianWallThicknessMm: finiteOrNull(medianThickness),
     thinWallCount,
-    thinWallPercentage,
-    thinWallRatio,
-    averageConfidence,
+    thinWallPercentage: finiteOrNull(thinWallPercentage) ?? 0,
+    thinWallRatio: finiteOrNull(thinWallRatio) ?? 0,
+    averageConfidence: finiteOrNull(averageConfidence) ?? 0,
     wallThicknessSamples: samples,
     wallThicknessMap,
     overhang,

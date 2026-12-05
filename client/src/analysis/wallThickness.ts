@@ -37,6 +37,16 @@ function boundingBoxDiagonal(positions: Float32Array, graph?: GeometryGraph | nu
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
+/**
+ * Guard applied to every number that leaves the sampler. A measurement is
+ * either a finite number or `null` ("not measured") — never `Infinity` / `NaN`,
+ * which leak into the report text (`Min wall Infinitymm`) and into rule
+ * comparisons (`Infinity >= threshold` is silently "true").
+ */
+export function finiteOrNull(v: number | null | undefined): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
 function percentile(sorted: number[], p: number): number {
   if (sorted.length === 0) return 0;
   if (sorted.length === 1) return sorted[0];
@@ -125,14 +135,34 @@ export function sampleWallThickness(
   const triCount = Math.floor(indices.length / 3);
   const samples: WallThicknessSample[] = [];
 
+  // Every "cannot measure" path returns exactly the same shape: all statistics
+  // null, all counts zero. Downstream code (metrics, report, rule engine) relies
+  // on `null` meaning "not measured" rather than on a numeric sentinel.
+  const noMeasurement = (): {
+    samples: WallThicknessSample[]; minThickness: null; avgThickness: null;
+    p1Thickness: null; p5Thickness: null; p10Thickness: null; medianThickness: null;
+    thinWallCount: number; thinWallRatio: number; thinWallPercentage: number; averageConfidence: number;
+  } => ({
+    samples, minThickness: null, avgThickness: null, p1Thickness: null, p5Thickness: null,
+    p10Thickness: null, medianThickness: null, thinWallCount: 0, thinWallRatio: 0,
+    thinWallPercentage: 0, averageConfidence: 0,
+  });
+
   if (triCount < wt.minTriCount) {
-    return { samples, minThickness: null, avgThickness: null, p1Thickness: null, p5Thickness: null, p10Thickness: null, medianThickness: null, thinWallCount: 0, thinWallRatio: 0, thinWallPercentage: 0, averageConfidence: 0 };
+    return noMeasurement();
   }
 
   // Scale-aware ray budget (see MAX_RAY_DIST_DIAGONAL_FACTOR). Callers that
   // already computed the bounding box pass the diagonal-derived value to avoid
   // a redundant scan; standalone callers derive it from the positions.
-  const rayLimit = maxRayDist ?? boundingBoxDiagonal(positions, graph) * wt.rayDistanceDiagonalFactor;
+  const rayBudget = maxRayDist ?? boundingBoxDiagonal(positions, graph) * wt.rayDistanceDiagonalFactor;
+  // Degenerate inputs (no positions, or a graph without a bounding box) yield
+  // Infinity/NaN here; a ray limit that is not a positive finite number cannot
+  // measure anything, so report "not measured" instead of propagating it.
+  if (!Number.isFinite(rayBudget) || rayBudget <= 0) {
+    return noMeasurement();
+  }
+  const rayLimit = rayBudget;
 
   // Build BVH for O(log n) ray queries. The temporary Geometry + BVH are
   // local to this call and disposed before returning.
@@ -166,26 +196,38 @@ export function sampleWallThickness(
     const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
     if (len < 1e-12) continue;
 
-    // Ray: from face centroid along inward normal (-normal direction).
-    origin.set(fcx, fcy, fcz);
-    direction.set(-nx / len, -ny / len, -nz / len);
-    ray.set(origin, direction);
-
-    let minDist = rayLimit;
-    let hitCount = 0;
-
-    // BVH raycast returns all hits (O(log n) traversal + O(k) where k = hit count).
-    // We find the closest valid hit to match the brute-force semantics.
-    const hits = bvh.raycast(ray, THREE.DoubleSide);
+    // Rays are cast from the face centroid; a hit on an opposing surface is the
+    // wall thickness. Direction is a parameter because the inward side is not
+    // always `-normal`: STL files written by hand (or by naive exporters) carry
+    // inverted winding, so the outward direction has to be probed as well.
     const sourceTriIdx = Math.floor(i / 3);
-    for (const hit of hits) {
-      if (hit.distance > wt.rayMinHitDistanceMm && hit.distance < minDist) {
-        if (hit.faceIndex !== sourceTriIdx) {
-          minDist = hit.distance;
-          hitCount++;
+    const probe = (dx: number, dy: number, dz: number): { nearest: number; hits: number } => {
+      origin.set(fcx, fcy, fcz);
+      direction.set(dx, dy, dz);
+      ray.set(origin, direction);
+      // BVH raycast returns all hits (O(log n) traversal + O(k), k = hit count).
+      // We keep the closest hit that is not the source face, matching brute force.
+      let nearest = rayLimit;
+      let hits = 0;
+      for (const hit of bvh.raycast(ray, THREE.DoubleSide)) {
+        if (hit.distance > wt.rayMinHitDistanceMm && hit.distance < nearest && hit.faceIndex !== sourceTriIdx) {
+          nearest = hit.distance;
+          hits++;
         }
       }
+      return { nearest, hits };
+    };
+
+    let measured = probe(-nx / len, -ny / len, -nz / len);
+    if (measured.hits === 0) {
+      // Nothing behind the face along `-normal` → the winding is inverted.
+      // Probing `+normal` keeps the measurement independent of winding order
+      // and costs a second traversal only for rays that already failed.
+      const flipped = probe(nx / len, ny / len, nz / len);
+      if (flipped.hits > 0) measured = flipped;
     }
+    const minDist = measured.nearest;
+    const hitCount = measured.hits;
 
     const confidence = hitCount > 0
       ? Math.min(wt.hitConfidenceCap, wt.hitConfidenceBase + hitCount * wt.hitConfidencePerHit) as Confidence
@@ -223,5 +265,20 @@ export function sampleWallThickness(
     ? validSamples.reduce((sum, s) => sum + s.confidence, 0) / validSamples.length
     : 0;
 
-  return { samples, minThickness, avgThickness, p1Thickness, p5Thickness, p10Thickness, medianThickness, thinWallCount, thinWallRatio, thinWallPercentage, averageConfidence };
+  // Last line of defence: whatever happened above, statistics leave this
+  // function as finite numbers or `null`. `Infinity` must never reach the
+  // report layer, where it used to be rendered as `Min wall Infinitymm`.
+  return {
+    samples,
+    minThickness: finiteOrNull(minThickness),
+    avgThickness: finiteOrNull(avgThickness),
+    p1Thickness: finiteOrNull(p1Thickness),
+    p5Thickness: finiteOrNull(p5Thickness),
+    p10Thickness: finiteOrNull(p10Thickness),
+    medianThickness: finiteOrNull(medianThickness),
+    thinWallCount,
+    thinWallRatio: finiteOrNull(thinWallRatio) ?? 0,
+    thinWallPercentage: finiteOrNull(thinWallPercentage) ?? 0,
+    averageConfidence: finiteOrNull(averageConfidence) ?? 0,
+  };
 }

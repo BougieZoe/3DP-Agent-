@@ -85,7 +85,7 @@ function buildSpec(
 
   const dfamNotes: string[] = [];
 
-  if (m && m.minWallThicknessMm !== null && m.minWallThicknessMm < 0.8) {
+  if (m && m.minWallThicknessMm !== null && Number.isFinite(m.minWallThicknessMm) && m.minWallThicknessMm < 0.8) {
     dfamNotes.push(tl('dfamNoteMinWall', { wall: m.minWallThicknessMm.toFixed(2), threshold: '0.8' }));
   }
   if (m && m.overhang.severity === 'severe') {
