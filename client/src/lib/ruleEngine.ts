@@ -43,7 +43,9 @@ export interface RuleResult {
 // Format a wall-thickness value for display; an unmeasured (null) value is
 // reported honestly instead of substituting a fabricated number.
 function formatMinThickness(v: number | null, lang: ContentLang): string {
-  if (v === null) return translate(CONTENT, 'notMeasured', lang);
+  // `null` and any non-finite value both mean "no usable measurement": never
+  // let `Infinity`/`NaN` reach the copy as `Infinitymm`.
+  if (v === null || !Number.isFinite(v)) return translate(CONTENT, 'notMeasured', lang);
   return `${v.toFixed(2)}mm`;
 }
 

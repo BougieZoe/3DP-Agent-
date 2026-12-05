@@ -80,7 +80,7 @@ function buildSpec(
 
   const dfamNotes: string[] = [];
 
-  if (m && m.minWallThicknessMm !== null && m.minWallThicknessMm < 0.8) {
+  if (m && m.minWallThicknessMm !== null && Number.isFinite(m.minWallThicknessMm) && m.minWallThicknessMm < 0.8) {
     dfamNotes.push(`Min wall ${m.minWallThicknessMm.toFixed(2)}mm is below 0.8mm — reinforce or thicken critical areas`);
   }
   if (m && m.overhang.severity === 'severe') {
