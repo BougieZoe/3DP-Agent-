@@ -13,6 +13,7 @@ interface WallThicknessHistogramProps {
     sparse: string;
     samples: string;
     range: string;
+    legendThin: string;
   };
 }
 
@@ -136,7 +137,7 @@ export function WallThicknessHistogram({
       <div className="flex items-center gap-1.5 mt-1">
         <div className="w-2 h-2 rounded-sm" style={{ backgroundColor: '#cc6666', opacity: 0.7 }} />
         <span className={`${PANEL.fontTiny} text-muted-foreground/40`}>
-          &le; {thinWallThresholdMm} mm (thin wall)
+          {labels.legendThin}
         </span>
         <div className="w-2 h-2 rounded-sm ml-2" style={{ backgroundColor: '#66ccff', opacity: 0.7 }} />
         <span className={`${PANEL.fontTiny} text-muted-foreground/40`}>

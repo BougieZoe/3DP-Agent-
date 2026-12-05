@@ -70,7 +70,12 @@ function buildSpec(
   analysis: UnifiedAnalysis,
   recommendations: ProcessRecommendation[],
   fileName: string,
+  language: Language,
 ): ManufacturerSpec {
+  const tl = (
+    key: keyof typeof import('@/lib/i18n').translations.en,
+    params?: Record<string, string | number>,
+  ) => getTranslation(language, key, params);
   const m = analysis.metrics?.result;
   const v = analysis.validation?.result;
   const t = analysis.topology?.result;
@@ -81,22 +86,22 @@ function buildSpec(
   const dfamNotes: string[] = [];
 
   if (m && m.minWallThicknessMm !== null && Number.isFinite(m.minWallThicknessMm) && m.minWallThicknessMm < 0.8) {
-    dfamNotes.push(`Min wall ${m.minWallThicknessMm.toFixed(2)}mm is below 0.8mm — reinforce or thicken critical areas`);
+    dfamNotes.push(tl('dfamNoteMinWall', { wall: m.minWallThicknessMm.toFixed(2), threshold: '0.8' }));
   }
   if (m && m.overhang.severity === 'severe') {
-    dfamNotes.push('Severe overhangs detected — optimize print orientation or add support structures');
+    dfamNotes.push(tl('dfamNoteSevereOverhang'));
   }
   if (v && !v.isWatertight) {
-    dfamNotes.push('Mesh is not watertight — repair before printing to avoid slicer artifacts');
+    dfamNotes.push(tl('dfamNoteNotWatertight'));
   }
   if (fgf && fgf.warpageRisk > 0.6) {
-    dfamNotes.push(`High warpage risk (${(fgf.warpageRisk * 100).toFixed(0)}%) — consider brim/raft or heated chamber`);
+    dfamNotes.push(tl('dfamNoteWarpage', { pct: (fgf.warpageRisk * 100).toFixed(0) }));
   }
   if (s && s.difficulty === 'very_difficult') {
-    dfamNotes.push('Very difficult support removal — consider splitting model or redesigning overhangs');
+    dfamNotes.push(tl('dfamNoteSupportRemoval'));
   }
   if (m && m.boundingBoxDimensionsMm.x > 256 && m.boundingBoxDimensionsMm.y > 256 && m.boundingBoxDimensionsMm.z > 256) {
-    dfamNotes.push('Part exceeds standard FDM build volume — requires large-format (FGF) or splitting');
+    dfamNotes.push(tl('dfamNoteBuildVolume'));
   }
 
   return {
@@ -176,7 +181,7 @@ export function ManufacturerExport({
   if (!analysis) return null;
 
   const t = (key: keyof typeof import('@/lib/i18n').translations.en) => getTranslation(language, key);
-  const spec = buildSpec(analysis, recommendations, fileName);
+  const spec = buildSpec(analysis, recommendations, fileName, language);
 
   return (
     <div className="backdrop-blur-xl bg-background/60 border border-border/30 rounded-md p-3 space-y-2 shadow-lg shadow-black/20">

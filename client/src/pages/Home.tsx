@@ -56,6 +56,19 @@ import { CONTENT, translate, SUPPORTED_LANGUAGES } from '@shared/i18n/content';
 import { getActiveProvider, hasAnyKey } from '@/lib/apiKeys';
 import { isWallConfidenceTrusted } from '@/lib/lowConfidence';
 import { Language, getTranslation } from '@/lib/i18n';
+
+/** Date locale per UI language so the recent-projects card follows the language selector. */
+const DATE_LOCALES: Record<Language, string> = {
+  en: 'en-GB',
+  ja: 'ja-JP',
+  zh: 'zh-CN',
+  ko: 'ko-KR',
+  de: 'de-DE',
+  es: 'es-ES',
+  fr: 'fr-FR',
+  it: 'it-IT',
+  sv: 'sv-SE',
+};
 import { AI_PROVIDER_METADATA } from '@shared/domain/providers';
 import type { AgentId } from '@shared/domain/agent';
 import { deriveSupportStatus } from '@/analysis/metrics';
@@ -492,6 +505,9 @@ export default function Home() {
   // Language and source units are analysis setup, not session state: persist
   // them so a reload does not silently re-run the model under other assumptions.
   useEffect(() => { writePref('lang', language); }, [language]);
+  // Mirror the active UI language onto <html lang> (index.html ships a static
+  // `en`), so screen readers and browser translation detect the right language.
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
   useEffect(() => { writePref('units', units); }, [units]);
 
   // Lazy-load orchestrator and agent utilities on first use
@@ -613,13 +629,13 @@ export default function Home() {
         technology: material.technology as Material['technology'],
         model: fromThreeBufferGeometry(geometry),
         topN: 3,
-      }));
+      }, undefined, language));
     } catch (err) {
       console.error('Material recommendation failed:', err);
     } finally {
       setMaterialRecLoading(false);
     }
-  }, [material]);
+  }, [material, language]);
 
   const refreshRecent = useCallback(async () => {
     try {
@@ -1141,6 +1157,16 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language]);
 
+  // Same treatment for the cached material recommendation result: the ranking,
+  // scores and recommendation count are language-invariant, but reasons/warnings
+  // are translated inside recommendMaterials, so the stored copy must be rebuilt
+  // (client-side, reusing the existing pure refresh path) when the language switches.
+  useEffect(() => {
+    if (!uploadedModel || !materialRecResult) return;
+    refreshMaterialRecs(uploadedModel.geometry);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [language]);
+
   const unifiedAnalysis = uploadedModel?.unifiedAnalysis;
   const analysis = unifiedAnalysis ? unifiedToAnalysisSummary(unifiedAnalysis) : null;
   const topo = unifiedAnalysis?.topology.result;
@@ -1387,8 +1413,8 @@ export default function Home() {
 
   const mfgRecommendations: ProcessRecommendation[] = useMemo(() => {
     if (!unifiedAnalysis) return [];
-    return recommendManufacturing(unifiedAnalysis, mfgGoal);
-  }, [unifiedAnalysis, mfgGoal]);
+    return recommendManufacturing(unifiedAnalysis, mfgGoal, language);
+  }, [unifiedAnalysis, mfgGoal, language]);
 
   return (
     <PrintPlaybackProvider totalLayers={totalLayers}>
@@ -1700,8 +1726,8 @@ export default function Home() {
                     ? 'bg-emerald-500/25 border-emerald-400/60 text-emerald-300'
                     : 'bg-white/5 border-white/15 text-muted-foreground hover:bg-white/10'
                 }`}
-                title={materialPreview ? 'Material preview: on' : 'Material preview: off'}
-                aria-label="Toggle material preview"
+                title={materialPreview ? t('toolbar.materialPreviewOn') : t('toolbar.materialPreviewOff')}
+                aria-label={t('toolbar.toggleMaterialPreview')}
               >
                 <svg className="w-3.5 h-3.5 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M12 3l7 4v10l-7 4-7-4V7l7-4z" />
@@ -1711,8 +1737,8 @@ export default function Home() {
               <button
                 onClick={() => setShowPrintDashboard(true)}
                 className="w-7 h-7 sm:w-10 sm:h-10 rounded-full bg-cyan-500/20 border border-cyan-500/40 text-cyan-400 flex items-center justify-center hover:bg-cyan-500/30 transition-colors"
-                title="Print Monitor"
-                aria-label="Print monitor"
+                title={t('toolbar.printMonitor')}
+                aria-label={t('toolbar.printMonitorAria')}
               >
                 <svg className="w-3.5 h-3.5 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
@@ -1721,8 +1747,8 @@ export default function Home() {
               <button
                 onClick={() => setShowAgentGraph(true)}
                 className="w-7 h-7 sm:w-10 sm:h-10 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center hover:bg-amber-500/30 transition-colors"
-                title="Agent graph"
-                aria-label="Agent execution graph"
+                title={t('toolbar.agentGraph')}
+                aria-label={t('toolbar.agentGraphAria')}
               >
                 <svg className="w-3.5 h-3.5 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
@@ -1731,7 +1757,8 @@ export default function Home() {
               <button
                 onClick={() => setShowYieldPanel(true)}
                 className="w-7 h-7 sm:w-10 sm:h-10 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/30 transition-colors"
-                title="Floor Yield"
+                title={t('toolbar.floorYield')}
+                aria-label={t('toolbar.floorYield')}
               >
                 <svg className="w-3.5 h-3.5 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
@@ -1922,7 +1949,7 @@ export default function Home() {
                           </select>
                         </div>
                         {(() => {
-                          const ctx = assessContext(unifiedAnalysis, objectContext);
+                          const ctx = assessContext(unifiedAnalysis, objectContext, language);
                           return (
                             <>
                               <div className="flex items-center gap-2 mb-2">
@@ -1978,7 +2005,7 @@ export default function Home() {
                     {/* Liquid-cooling application panel — right under the OBJECT
                         dropdown so picking "Liquid Cooling" shows its risks immediately */}
                     {objectContext === 'liquid-cooling' && unifiedAnalysis && (() => {
-                      const lc = liquidCoolingFromUnified(unifiedAnalysis);
+                      const lc = liquidCoolingFromUnified(unifiedAnalysis, language);
                       return lc ? (
                         <div className="border border-primary/25 rounded-sm bg-primary/5 p-4">
                           <div className="text-xs text-primary mb-1 font-mono tracking-widest">{t('lcTitle')}</div>
@@ -2002,6 +2029,7 @@ export default function Home() {
                           sparse: t('wallHistSparse'),
                           samples: t('wallHistSamples'),
                           range: t('wallHistRange'),
+                          legendThin: t('wallHistLegendThin', { threshold: 0.8 }),
                         }}
                       />
                     </Suspense>
@@ -2023,12 +2051,12 @@ export default function Home() {
                         {uploadedModel?.sliceProvenance ? (
                           <div className="flex items-center gap-2 text-[11px] font-mono text-emerald-400/70 mt-2">
                             <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                            SLICED: {uploadedModel.sliceProvenance.slicerId} · {uploadedModel.sliceMetadata?.printTimeMinutes.toFixed(1)}min · {uploadedModel.sliceMetadata?.filamentGrams.toFixed(1)}g
+                            {t('slicedFromGcode')}: {uploadedModel.sliceProvenance.slicerId} · {uploadedModel.sliceMetadata?.printTimeMinutes.toFixed(1)}min · {uploadedModel.sliceMetadata?.filamentGrams.toFixed(1)}g
                           </div>
                         ) : uploadedModel ? (
                           <div className="flex items-center gap-2 text-[11px] font-mono text-muted-foreground/50 mt-2">
                             <span className="inline-block w-1.5 h-1.5 rounded-full bg-muted-foreground/30" />
-                            ESTIMATED (volume-based)
+                            {t('estimatedFromVolume')}
                           </div>
                         ) : null}
                         {topo && (
@@ -2128,6 +2156,7 @@ export default function Home() {
                           }
                         }}
                         isLoading={materialRecLoading}
+                        language={language}
                       />
                     )}
                     {unifiedAnalysis && (
@@ -2623,7 +2652,7 @@ export default function Home() {
                         const pbf = unifiedAnalysis?.pbf?.result;
                         const concrete = unifiedAnalysis?.concrete?.result;
                         if (objectContext === 'liquid-cooling' && unifiedAnalysis) {
-                          const lc = liquidCoolingFromUnified(unifiedAnalysis);
+                          const lc = liquidCoolingFromUnified(unifiedAnalysis, language);
                           if (lc) return `LiquidCooling: leakRisk: ${(lc.leakRisk * 100).toFixed(0)}%, channelRisk: ${(lc.channelRisk * 100).toFixed(0)}%, heatExchangeProxy: ${(lc.heatExchangeProxy * 100).toFixed(0)}%, pressureWallMin: ${lc.pressureWall.minThicknessMm ?? 'n/a'}mm, threshold: ${lc.pressureWall.thresholdMm}mm`;
                         }
                         if (resin) return `Shells: ${resin.shellCount}, enclosedCavity: ${resin.enclosedCavity}, islands: ${resin.islandCount}, suctionRisk: ${(resin.suctionRisk * 100).toFixed(0)}%, overCureRisk: ${(resin.cureRisk * 100).toFixed(0)}%, orientation: ${resin.orientation}`;
@@ -2746,7 +2775,7 @@ export default function Home() {
                         <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-mono">
                           <span className="min-w-0 flex-1 truncate text-foreground/75" title={p.fileName}>{p.fileName}</span>
                           <span className="shrink-0 tabular-nums text-muted-foreground/40">
-                            {new Date(p.savedAt).toLocaleString(language === 'ja' ? 'ja-JP' : language === 'zh' ? 'zh-CN' : 'en-GB', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            {new Date(p.savedAt).toLocaleString(DATE_LOCALES[language], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                           </span>
                           <span className={`shrink-0 ${p.snapshot.isWatertight ? 'text-emerald-400/60' : 'text-red-400/55'}`}>
                             {p.snapshot.minWallMm != null ? `${p.snapshot.minWallMm.toFixed(2)}mm` : '—'}

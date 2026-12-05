@@ -1,6 +1,7 @@
 import type { UnifiedAnalysis, MetricsResult } from '../analysis/types';
 import { finiteOrNull } from '../analysis/wallThickness';
 import { PROCESS_ENVELOPES } from '@shared/domain/machine';
+import { CONTENT, translate, type ContentLang } from '@shared/i18n/content';
 
 /**
  * FGF envelope comes from shared/domain/machine.ts instead of being typed again
@@ -88,6 +89,7 @@ function recommendProcess(
   process: typeof PROCESSES[number],
   analysis: UnifiedAnalysis,
   goal: ManufacturingGoal,
+  language: ContentLang,
 ): ProcessRecommendation {
   const metrics = analysis.metrics?.result;
   const fgf = analysis.fgf?.result;
@@ -107,31 +109,33 @@ function recommendProcess(
   const overhang = metrics?.overhang;
   const isWatertight = validation?.isWatertight ?? true;
 
+  const shortName = process.name.split('(')[0].trim();
+
   // Build volume check
   maxScore += 30;
   const fitsVolume = dims.x <= process.buildVol.x && dims.y <= process.buildVol.y && dims.z <= process.buildVol.z;
   if (fitsVolume) {
     score += 30;
-    reasons.push(`Fits within ${process.buildVol.x}×${process.buildVol.y}×${process.buildVol.z}mm build volume`);
+    reasons.push(translate(CONTENT, 'finding.mfgRec.fitsVolume', language, { x: process.buildVol.x, y: process.buildVol.y, z: process.buildVol.z }));
   } else {
     const overflow = Math.max(
       dims.x - process.buildVol.x,
       dims.y - process.buildVol.y,
       dims.z - process.buildVol.z,
     );
-    warnings.push(`Exceeds build volume by ${overflow.toFixed(0)}mm — requires splitting or larger machine`);
+    warnings.push(translate(CONTENT, 'finding.mfgWarn.exceedsVolume', language, { overflow: overflow.toFixed(0) }));
   }
 
   // Wall thickness check
   maxScore += 25;
   if (minWall !== null && minWall >= process.maxWallMm) {
     score += 25;
-    reasons.push(`Min wall ${minWall.toFixed(2)}mm exceeds ${process.name.split('(')[0].trim()} minimum of ${process.maxWallMm}mm`);
+    reasons.push(translate(CONTENT, 'finding.mfgRec.wallExceeds', language, { wall: minWall.toFixed(2), process: shortName, limit: process.maxWallMm }));
   } else if (minWall !== null && minWall >= process.maxWallMm * 0.6) {
     score += 12;
-    warnings.push(`Min wall ${minWall.toFixed(2)}mm is marginal for ${process.name.split('(')[0].trim()} (min ${process.maxWallMm}mm)`);
+    warnings.push(translate(CONTENT, 'finding.mfgWarn.wallMarginal', language, { wall: minWall.toFixed(2), process: shortName, limit: process.maxWallMm }));
   } else if (minWall !== null && minWall > 0) {
-    warnings.push(`Min wall ${minWall.toFixed(2)}mm is below ${process.name.split('(')[0].trim()} minimum of ${process.maxWallMm}mm — may fail`);
+    warnings.push(translate(CONTENT, 'finding.mfgWarn.wallBelow', language, { wall: minWall.toFixed(2), process: shortName, limit: process.maxWallMm }));
   }
   // Unmeasured walls earn no wall credit and produce no wall claim — the report
   // says "not measured" elsewhere instead of inventing a thickness.
@@ -141,52 +145,52 @@ function recommendProcess(
   if (process.id === 'fgf') {
     if (maxDim > 500) {
       score += 20;
-      reasons.push(`Large part (${maxDim.toFixed(0)}mm) — FGF is optimal for oversized geometry`);
+      reasons.push(translate(CONTENT, 'finding.mfgRec.largePartFgf', language, { dim: maxDim.toFixed(0) }));
     } else if (maxDim > 300) {
       score += 10;
-      reasons.push(`Medium-large part — FGF viable for faster production`);
+      reasons.push(translate(CONTENT, 'finding.mfgRec.mediumLargeFgf', language));
     } else {
       score += 3;
-      warnings.push(`Small part — FGF available but FDM may be more cost-effective`);
+      warnings.push(translate(CONTENT, 'finding.mfgWarn.smallFgf', language));
     }
   } else if (process.id === 'fdm') {
     if (maxDim <= 256) {
       score += 20;
-      reasons.push(`Standard build volume — FDM is cost-effective`);
+      reasons.push(translate(CONTENT, 'finding.mfgRec.standardVolumeFdm', language));
     } else {
       score += 0;
     }
   } else if (process.id === 'sla') {
     if (maxDim <= 200 && minWall !== null && minWall < 1.0) {
       score += 20;
-      reasons.push('High-detail part — SLA provides best surface finish');
+      reasons.push(translate(CONTENT, 'finding.mfgRec.highDetailSla', language));
     } else {
       score += 5;
     }
   } else if (process.id === 'slm') {
     score += 8;
     if (volume < 100000) {
-      reasons.push('Metal printing available for small-to-medium functional parts');
+      reasons.push(translate(CONTENT, 'finding.mfgRec.metalSmallMedium', language));
     }
   } else if (process.id === 'sls') {
     score += 10;
-    reasons.push('No support structures needed — good for complex geometry');
+    reasons.push(translate(CONTENT, 'finding.mfgRec.noSupport', language));
   }
 
   // Goal alignment
   maxScore += 15;
   if (goal === 'large-format' && process.id === 'fgf') {
     score += 15;
-    reasons.push('Matches large-format production goal');
+    reasons.push(translate(CONTENT, 'finding.mfgRec.largeFormatGoal', language));
   } else if (goal === 'high-detail' && (process.id === 'sla' || process.id === 'slm')) {
     score += 15;
-    reasons.push('Matches high-detail requirement');
+    reasons.push(translate(CONTENT, 'finding.mfgRec.highDetailGoal', language));
   } else if (goal === 'prototype' && (process.id === 'fdm' || process.id === 'sla')) {
     score += 15;
-    reasons.push('Fast turnaround for prototyping');
+    reasons.push(translate(CONTENT, 'finding.mfgRec.fastTurnaround', language));
   } else if (goal === 'production' && (process.id === 'sls' || process.id === 'slm')) {
     score += 15;
-    reasons.push('Repeatable process for production runs');
+    reasons.push(translate(CONTENT, 'finding.mfgRec.repeatable', language));
   } else {
     score += 5;
   }
@@ -194,17 +198,17 @@ function recommendProcess(
   // Overhang penalty for processes that need supports
   maxScore += 10;
   if (overhang && overhang.severity === 'severe' && process.id !== 'sls') {
-    warnings.push('Severe overhangs will require support structures');
+    warnings.push(translate(CONTENT, 'finding.mfgWarn.severeOverhang', language));
   } else if (overhang && overhang.severity === 'none') {
     score += 10;
-    reasons.push('No overhangs — minimal support needed');
+    reasons.push(translate(CONTENT, 'finding.mfgRec.noOverhang', language));
   } else {
     score += 5;
   }
 
   // Watertight bonus for SLA
   if (!isWatertight && process.id === 'sla') {
-    warnings.push('Non-watertight mesh may trap uncured resin');
+    warnings.push(translate(CONTENT, 'finding.mfgWarn.nonWatertight', language));
   }
 
   const confidence = Math.min(1, score / maxScore);
@@ -230,8 +234,9 @@ function recommendProcess(
 export function recommendManufacturing(
   analysis: UnifiedAnalysis,
   goal: ManufacturingGoal = 'prototype',
+  language: ContentLang = 'en',
 ): ProcessRecommendation[] {
   return PROCESSES
-    .map(p => recommendProcess(p, analysis, goal))
+    .map(p => recommendProcess(p, analysis, goal, language))
     .sort((a, b) => b.confidence - a.confidence);
 }

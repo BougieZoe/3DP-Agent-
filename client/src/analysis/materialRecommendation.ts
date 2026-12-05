@@ -16,6 +16,7 @@ import type { GeometryModel } from "./geometryModel";
 import { buildGeometryGraph, type GeometryGraph } from "./geometryGraph";
 import { analyzeOverhang } from "./metrics";
 import type { OverhangMetrics } from "./types";
+import { CONTENT, translate, type ContentLang } from '@shared/i18n/content';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -261,6 +262,7 @@ function scorePrintSuccessRate(material: Material, geometry: GeometryMetrics): n
 export function recommendMaterials(
   options: RecommendationOptions,
   providedGraph?: GeometryGraph | null,
+  language: ContentLang = 'en',
 ): RecommendationResult {
   const {
     technology,
@@ -320,18 +322,18 @@ export function recommendMaterials(
     
     // Generate reasons
     const reasons: string[] = [];
-    if (geometryFit > 0.6) reasons.push("Good geometry fit");
-    if (applicationMatch > 0.6) reasons.push("Matches application requirements");
-    if (costEfficiency > 0.6) reasons.push("Cost-effective");
-    if (printSuccessRate > 0.7) reasons.push("High print success rate");
+    if (geometryFit > 0.6) reasons.push(translate(CONTENT, 'mat.reason.geometryFit', language));
+    if (applicationMatch > 0.6) reasons.push(translate(CONTENT, 'mat.reason.applicationMatch', language));
+    if (costEfficiency > 0.6) reasons.push(translate(CONTENT, 'mat.reason.costEffective', language));
+    if (printSuccessRate > 0.7) reasons.push(translate(CONTENT, 'mat.reason.successRate', language));
     
     // Generate warnings
     const warnings: string[] = [];
-    if (material.environment?.enclosure) warnings.push("Requires enclosure");
-    if ((material.shrinkagePercent ?? 0) > 0.5) warnings.push("High shrinkage risk");
-    if ((material.moistureRisk ?? 0) > 0.5) warnings.push("Hygroscopic - dry before printing");
+    if (material.environment?.enclosure) warnings.push(translate(CONTENT, 'mat.warn.enclosure', language));
+    if ((material.shrinkagePercent ?? 0) > 0.5) warnings.push(translate(CONTENT, 'mat.warn.shrinkage', language));
+    if ((material.moistureRisk ?? 0) > 0.5) warnings.push(translate(CONTENT, 'mat.warn.hygroscopic', language));
     if (overhang !== null && overhang.faceCount > 0) {
-      warnings.push("Overhangs may need support");
+      warnings.push(translate(CONTENT, 'mat.warn.overhang', language));
     }
     
     return {
@@ -358,8 +360,8 @@ export function recommendMaterials(
   // Build exclusion info
   const excludedCount = candidates.length - recommendations.length;
   const excludedReasons: string[] = [];
-  if (technology) excludedReasons.push(`Technology: ${technology}`);
-  if (maxBudgetPerKg) excludedReasons.push(`Budget: $${maxBudgetPerKg}/kg`);
+  if (technology) excludedReasons.push(translate(CONTENT, 'mat.filter.technology', language, { technology }));
+  if (maxBudgetPerKg) excludedReasons.push(translate(CONTENT, 'mat.filter.budget', language, { budget: maxBudgetPerKg }));
   
   return {
     recommendations,
