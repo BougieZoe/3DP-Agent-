@@ -2720,6 +2720,61 @@ export const MESSAGES = {
     ja: "範囲",
     zh: "范围",
   },
+  "wallHistLegendThin": {
+    en: "≤ {threshold} mm (thin wall)",
+    ja: "≤ {threshold} mm（薄壁）",
+    zh: "≤ {threshold} mm（薄壁）",
+  },
+  "slicedFromGcode": {
+    en: "SLICED",
+    ja: "スライス済み",
+    zh: "已切片",
+  },
+  "estimatedFromVolume": {
+    en: "ESTIMATED (volume-based)",
+    ja: "推定（体積ベース）",
+    zh: "估算（基于体积）",
+  },
+  "voiceStartCommand": {
+    en: "Start voice command",
+    ja: "音声コマンドを開始",
+    zh: "开始语音指令",
+  },
+  "voiceStopListening": {
+    en: "Stop listening",
+    ja: "聞き取りを停止",
+    zh: "停止聆听",
+  },
+  "dfamNoteMinWall": {
+    en: "Min wall {wall}mm is below {threshold}mm — reinforce or thicken critical areas",
+    ja: "最小壁 {wall}mm は {threshold}mm 未満です — 重要領域を補強または増厚してください",
+    zh: "最小壁厚 {wall}mm 低于 {threshold}mm —— 请加固或加厚关键区域",
+  },
+  "dfamNoteSevereOverhang": {
+    en: "Severe overhangs detected — optimize print orientation or add support structures",
+    ja: "重大なオーバーハングを検出 — 造形向きを最適化するかサポートを追加してください",
+    zh: "检测到严重悬垂 —— 请优化打印方向或添加支撑结构",
+  },
+  "dfamNoteNotWatertight": {
+    en: "Mesh is not watertight — repair before printing to avoid slicer artifacts",
+    ja: "メッシュが水密ではありません — スライス時のアーティファクトを避けるため修復してください",
+    zh: "网格非水密 —— 请先修复再打印，以避免切片伪影",
+  },
+  "dfamNoteWarpage": {
+    en: "High warpage risk ({pct}%) — consider brim/raft or heated chamber",
+    ja: "反りリスクが高い（{pct}%）— ブリム／ラフトや加熱チャンバーを検討してください",
+    zh: "翘曲风险高（{pct}%）—— 建议使用裙边／底座或加热腔体",
+  },
+  "dfamNoteSupportRemoval": {
+    en: "Very difficult support removal — consider splitting model or redesigning overhangs",
+    ja: "サポート除去が極めて困難 — モデル分割やオーバーハングの再設計を検討してください",
+    zh: "支撑移除极其困难 —— 建议拆分模型或重新设计悬垂",
+  },
+  "dfamNoteBuildVolume": {
+    en: "Part exceeds standard FDM build volume — requires large-format (FGF) or splitting",
+    ja: "標準的な FDM 造形サイズを超えています — 大型装置（FGF）または分割が必要です",
+    zh: "零件超出标准 FDM 打印尺寸 —— 需要大尺寸设备（FGF）或拆分打印",
+  },
   "mfgTitle": {
     en: "MANUFACTURING RECOMMENDATIONS",
     ja: "製造方法の推奨",
