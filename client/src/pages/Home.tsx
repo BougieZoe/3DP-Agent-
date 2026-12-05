@@ -2029,6 +2029,7 @@ export default function Home() {
                           sparse: t('wallHistSparse'),
                           samples: t('wallHistSamples'),
                           range: t('wallHistRange'),
+                          legendThin: t('wallHistLegendThin', { threshold: 0.8 }),
                         }}
                       />
                     </Suspense>
@@ -2050,12 +2051,12 @@ export default function Home() {
                         {uploadedModel?.sliceProvenance ? (
                           <div className="flex items-center gap-2 text-[11px] font-mono text-emerald-400/70 mt-2">
                             <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                            SLICED: {uploadedModel.sliceProvenance.slicerId} · {uploadedModel.sliceMetadata?.printTimeMinutes.toFixed(1)}min · {uploadedModel.sliceMetadata?.filamentGrams.toFixed(1)}g
+                            {t('slicedFromGcode')}: {uploadedModel.sliceProvenance.slicerId} · {uploadedModel.sliceMetadata?.printTimeMinutes.toFixed(1)}min · {uploadedModel.sliceMetadata?.filamentGrams.toFixed(1)}g
                           </div>
                         ) : uploadedModel ? (
                           <div className="flex items-center gap-2 text-[11px] font-mono text-muted-foreground/50 mt-2">
                             <span className="inline-block w-1.5 h-1.5 rounded-full bg-muted-foreground/30" />
-                            ESTIMATED (volume-based)
+                            {t('estimatedFromVolume')}
                           </div>
                         ) : null}
                         {topo && (

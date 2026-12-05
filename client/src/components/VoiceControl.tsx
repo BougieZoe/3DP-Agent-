@@ -11,6 +11,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { createBestVoiceController, type VoiceController } from '@/lib/voiceInput';
 import { parseIntent, getSuggestedCommands, type UserIntent } from '@/lib/intentParser';
+import { getTranslation, type Language } from '@/lib/i18n';
 import { executeIntent, type ExecutionContext, type ActionResult } from '@/lib/actionExecutor';
 
 interface VoiceControlProps {
@@ -130,7 +131,9 @@ export function VoiceControl({
             ? 'bg-red-500/20 border-2 border-red-500 text-red-400 animate-pulse'
             : 'bg-cyan-500/20 border-2 border-cyan-500 text-cyan-400 hover:bg-cyan-500/30'
         }`}
-        title={isListening ? 'Stop listening' : 'Start voice command'}
+        title={isListening
+          ? getTranslation(language as Language, 'voiceStopListening')
+          : getTranslation(language as Language, 'voiceStartCommand')}
       >
         <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path
