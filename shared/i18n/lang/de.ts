@@ -1294,4 +1294,69 @@ export const DE: Record<string, string> = {
   "dfamNoteWarpage": "Hohes Verzugsrisiko ({pct}%) — Brim/Raft oder beheizte Kammer erwägen",
   "dfamNoteSupportRemoval": "Sehr schwierige Stützentfernung — Modell teilen oder Überhänge neu konstruieren",
   "dfamNoteBuildVolume": "Bauteil überschreitet das Standard-FDM-Bauraumvolumen — Großformat (FGF) oder Teilen erforderlich",
+
+  // ── ChatPanel suggested questions ──
+  "chatPanel.suggestWarp": "Wo verzieht sich das Bauteil zuerst oder schlägt fehl?",
+  "chatPanel.suggestMaterial": "Ist PETG oder PLA das richtige Material?",
+  "chatPanel.suggestSupport": "Wie reduziere ich das Stützmaterial?",
+  "chatPanel.suggestLayerHeight": "Welche Schichthöhe bietet den besten Kompromiss?",
+  "chatPanel.suggestReorient": "Sollte ich das Bauteil vor dem Slicen neu ausrichten?",
+
+  // ── OptimizeButton ──
+  "optimizeButton.generate": "OPTIMIERTE STL ERZEUGEN",
+  "optimizeButton.optimizing": "OPTIMIERUNG LÄUFT...",
+  "optimizeButton.downloaded": "Optimierte STL heruntergeladen • {count} Dreiecke",
+
+  // ── Report UI chrome + PDF section labels ──
+  "report.shareReport": "Bericht teilen",
+  "report.linkCopied": "✓ Link kopiert",
+  "report.keyMetrics": "KENNZAHLEN",
+  "report.circularityLoop": "KREISLAUFWIRTSCHAFT (LOOP)",
+  "report.firstTimeRight": "Beim ersten Mal richtig",
+  "report.expectedFailureCost": "Erwartete Fehlerkosten",
+  "report.topRisk": "Größtes Risiko",
+  "report.wasteTotal": "Abfall gesamt",
+  "report.wasteFate": "Verbleib des Abfalls",
+  "report.endOfLife": "Lebensende",
+  "report.unknown": "unbekannt",
+  "report.compost": "~{from}-{to} Mon. kompostierbar",
+  "pdf.value.yes": "Ja",
+  "pdf.value.no": "Nein",
+
+  // ── Sustainability card ──
+  "sustain.title": "NACHHALTIGKEIT",
+  "sustain.waste": "Abfall",
+  "sustain.energy": "Energie",
+  "sustain.carbon": "CO₂",
+  "sustain.recyclable": "Recycelbar",
+
+  // ── Cost card ──
+  "cost.title": "KOSTEN",
+  "cost.material": "Material",
+  "cost.machine": "Maschine",
+
+  // ── Agents tab metadata chips ──
+  "agentsTab.confidence": "Konfidenz",
+  "agentsTab.latency": "Latenz",
+  "agentsTab.cost": "Kosten",
+
+  // ── Agent execution graph ──
+  "execGraph.geometry": "Geometrie",
+  "execGraph.failure": "Versagensrisiko",
+  "execGraph.optimize": "Optimierung",
+  "execGraph.score": "Bewertung",
+  "execGraph.complete": "{done}/{total} abgeschlossen",
+  "execGraph.error": "Fehler aufgetreten",
+  "execGraph.ok": "Alles in Ordnung",
+  "execGraph.title": "Agentenausführung",
+  "execGraph.eventLog": "Ereignisprotokoll",
+  "execGraph.noEvents": "Noch keine Ereignisse",
+  // ── 真机验收补漏：聊天照片提示与停靠窗控件 ──
+  "chat.placeholderPhotoHint": "Frage stellen oder fehlgeschlagenes Foto ablegen",
+  "chat.uploadFailedPhoto": "Foto eines fehlgedruckten Teils hochladen",
+  "chatDock.float": "Schweben",
+  "chatDock.floatHint": "In separatem Fenster öffnen",
+  "chatDock.collapse": "Einklappen",
+  "verdictInconclusive": "Nicht eindeutig",
+  "chatDock.closePhoto": "schließen",
 };

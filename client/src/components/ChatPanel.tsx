@@ -3,7 +3,7 @@ import { ModelData, classifyQuestion, answerLocally } from '@/lib/ruleEngine';
 import { callAI, AIProvider } from '@/lib/apiKeys';
 import { getLLMProvider } from '@/lib/llmAccess';
 import { getAuthSnapshot } from '@/lib/authStore';
-import { CONTENT, translate, pickLang, type PartialLangDict } from '@shared/i18n/content';
+import { CONTENT, translate } from '@shared/i18n/content';
 import { Language } from '@/lib/i18n';
 import { AI_PROVIDER_METADATA } from '@shared/domain/providers';
 import type { Material } from '@shared/domain/material';
@@ -24,29 +24,13 @@ interface ChatPanelProps {
   material?: Material;
 }
 
-const SUGGESTED: PartialLangDict<string[]> = {
-  en: [
-    'Where will this warp or fail first?',
-    'Is PETG or PLA the right material?',
-    'How do I reduce support material?',
-    'What layer height gives the best tradeoff?',
-    'Should I reorient this before slicing?',
-  ],
-  ja: [
-    'どこが反りやすいですか？',
-    'PETGかPLAどちらが適切ですか？',
-    'サポート材を減らすには？',
-    '最適なレイヤー高さは？',
-    'スライス前に向きを変えるべきですか？',
-  ],
-  zh: [
-    '这个模型哪里最容易翘曲或失败？',
-    '这里用PETG还是PLA更合适？',
-    '怎么减少支撑材料用量？',
-    '最佳层高应该选多少？',
-    '切片前需要调整摆放方向吗？',
-  ],
-};
+const SUGGESTED_KEYS = [
+  'chatPanel.suggestWarp',
+  'chatPanel.suggestMaterial',
+  'chatPanel.suggestSupport',
+  'chatPanel.suggestLayerHeight',
+  'chatPanel.suggestReorient',
+] as const;
 
 // An unmeasured wall thickness (null) is reported honestly, never fabricated.
 function minWallLabel(mm: number | null): string {
@@ -321,15 +305,18 @@ export function ChatPanel({ model, language, onNeedAuth, material = DEFAULT_MATE
 
       {messages.length <= 1 && (
         <div className="px-3 pb-2 flex flex-wrap gap-1.5 shrink-0">
-          {pickLang(SUGGESTED, language).map((s, i) => (
-            <button
-              key={i}
-              onClick={() => sendMessage(s)}
-              className="text-xs font-mono px-2 py-1 border border-border/50 rounded-sm text-muted-foreground hover:text-primary hover:border-primary/30 transition-all"
-            >
-              {s}
-            </button>
-          ))}
+          {SUGGESTED_KEYS.map((key) => {
+            const suggestion = translate(CONTENT, key, language);
+            return (
+              <button
+                key={key}
+                onClick={() => sendMessage(suggestion)}
+                className="text-xs font-mono px-2 py-1 border border-border/50 rounded-sm text-muted-foreground hover:text-primary hover:border-primary/30 transition-all"
+              >
+                {suggestion}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -340,7 +327,7 @@ export function ChatPanel({ model, language, onNeedAuth, material = DEFAULT_MATE
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input); } }}
-            placeholder={translate(CONTENT, 'chat.placeholder', language) + '  ·  Ask or drop a failed photo'}
+            placeholder={translate(CONTENT, 'chat.placeholder', language) + '  ·  ' + translate(CONTENT, 'chat.placeholderPhotoHint', language)}
             rows={3}
             className="w-full bg-background border border-border rounded-sm pl-3 pr-20 py-3 text-xs font-mono text-foreground placeholder:text-muted-foreground/30 focus:outline-none focus:border-primary/50 resize-none min-h-[72px]"
           />
@@ -350,7 +337,8 @@ export function ChatPanel({ model, language, onNeedAuth, material = DEFAULT_MATE
             <button
               onClick={() => photoRef.current?.click()}
               disabled={photoLoading}
-              title="Upload failed print photo"
+              title={translate(CONTENT, 'chat.uploadFailedPhoto', language)}
+              aria-label={translate(CONTENT, 'chat.uploadFailedPhoto', language)}
               className="w-7 h-7 flex items-center justify-center rounded-sm border border-border/30 bg-background text-muted-foreground hover:text-primary hover:border-primary/40 hover:scale-110 hover:bg-primary/5 transition-all duration-150 disabled:opacity-40 group"
             >
               {photoLoading ? (

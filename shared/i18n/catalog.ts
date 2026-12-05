@@ -8058,6 +8058,272 @@ export const MESSAGES = {
     zh: "已过滤 {count} 种材料",
   },
 
+  // ── ChatPanel suggested questions ────────────────────────────────
+  "chatPanel.suggestWarp": {
+    en: "Where will this warp or fail first?",
+    ja: "どこが反りやすいですか？",
+    zh: "这个模型哪里最容易翘曲或失败？",
+  },
+  "chatPanel.suggestMaterial": {
+    en: "Is PETG or PLA the right material?",
+    ja: "PETGかPLAどちらが適切ですか？",
+    zh: "这里用PETG还是PLA更合适？",
+  },
+  "chatPanel.suggestSupport": {
+    en: "How do I reduce support material?",
+    ja: "サポート材を減らすには？",
+    zh: "怎么减少支撑材料用量？",
+  },
+  "chatPanel.suggestLayerHeight": {
+    en: "What layer height gives the best tradeoff?",
+    ja: "最適なレイヤー高さは？",
+    zh: "最佳层高应该选多少？",
+  },
+  "chatPanel.suggestReorient": {
+    en: "Should I reorient this before slicing?",
+    ja: "スライス前に向きを変えるべきですか？",
+    zh: "切片前需要调整摆放方向吗？",
+  },
+
+  // ── OptimizeButton ───────────────────────────────────────────────
+  "optimizeButton.generate": {
+    en: "GENERATE OPTIMIZED STL",
+    ja: "最適化STLを生成",
+    zh: "生成优化 STL",
+  },
+  "optimizeButton.optimizing": {
+    en: "OPTIMIZING...",
+    ja: "最適化中...",
+    zh: "优化中...",
+  },
+  "optimizeButton.downloaded": {
+    en: "Optimized STL downloaded • {count} triangles",
+    ja: "最適化STLを保存しました • {count} 三角形",
+    zh: "已下载优化 STL • {count} 个三角面",
+  },
+
+  // ── Report UI chrome + PDF section labels ────────────────────────
+  "report.shareReport": {
+    en: "Share Report",
+    ja: "レポート共有",
+    zh: "分享报告",
+  },
+  "report.linkCopied": {
+    en: "✓ Link Copied",
+    ja: "✓ リンクをコピーしました",
+    zh: "✓ 链接已复制",
+  },
+  "report.keyMetrics": {
+    en: "KEY METRICS",
+    ja: "主要指標",
+    zh: "关键指标",
+  },
+  "report.circularityLoop": {
+    en: "CIRCULARITY (LOOP)",
+    ja: "循環性（LOOP）",
+    zh: "循环性（LOOP）",
+  },
+  "report.firstTimeRight": {
+    en: "First-time-right",
+    ja: "一発成功率",
+    zh: "一次成功率",
+  },
+  "report.expectedFailureCost": {
+    en: "Expected failure cost",
+    ja: "予想失敗コスト",
+    zh: "预计失败成本",
+  },
+  "report.topRisk": {
+    en: "Top risk",
+    ja: "最大リスク",
+    zh: "主要风险",
+  },
+  "report.wasteTotal": {
+    en: "Waste total",
+    ja: "廃棄合計",
+    zh: "浪费合计",
+  },
+  "report.wasteFate": {
+    en: "Waste fate",
+    ja: "廃棄の行方",
+    zh: "废弃去向",
+  },
+  "report.endOfLife": {
+    en: "End of life",
+    ja: "寿命終了",
+    zh: "寿命终点",
+  },
+  "report.unknown": {
+    en: "unknown",
+    ja: "不明",
+    zh: "未知",
+  },
+  "report.compost": {
+    en: "~{from}-{to} mo compost",
+    ja: "堆肥化 約{from}-{to}か月",
+    zh: "约 {from}-{to} 个月可堆肥",
+  },
+  "pdf.value.yes": {
+    en: "Yes",
+    ja: "〇",
+    zh: "是",
+  },
+  "pdf.value.no": {
+    en: "No",
+    ja: "×",
+    zh: "否",
+  },
+
+  // ── Sustainability card ──────────────────────────────────────────
+  "sustain.title": {
+    en: "SUSTAINABILITY",
+    ja: "サステナビリティ",
+    zh: "可持续性",
+  },
+  "sustain.waste": {
+    en: "Waste",
+    ja: "廃棄",
+    zh: "浪费",
+  },
+  "sustain.energy": {
+    en: "Energy",
+    ja: "エネルギー",
+    zh: "能耗",
+  },
+  "sustain.carbon": {
+    en: "CO₂",
+    ja: "CO₂",
+    zh: "碳排",
+  },
+  "sustain.recyclable": {
+    en: "Recyclable",
+    ja: "リサイクル",
+    zh: "可回收",
+  },
+
+  // ── Cost card ────────────────────────────────────────────────────
+  "cost.title": {
+    en: "COST",
+    ja: "コスト",
+    zh: "成本",
+  },
+  "cost.material": {
+    en: "Material",
+    ja: "材料",
+    zh: "材料",
+  },
+  "cost.machine": {
+    en: "Machine",
+    ja: "機械",
+    zh: "机器",
+  },
+
+  // ── Agents tab metadata chips ────────────────────────────────────
+  "agentsTab.confidence": {
+    en: "confidence",
+    ja: "信頼度",
+    zh: "置信度",
+  },
+  "agentsTab.latency": {
+    en: "latency",
+    ja: "遅延",
+    zh: "延迟",
+  },
+  "agentsTab.cost": {
+    en: "cost",
+    ja: "コスト",
+    zh: "成本",
+  },
+
+  // ── Agent execution graph ────────────────────────────────────────
+  "execGraph.geometry": {
+    en: "Geometry",
+    ja: "形状",
+    zh: "几何",
+  },
+  "execGraph.failure": {
+    en: "Failure",
+    ja: "破損",
+    zh: "失效",
+  },
+  "execGraph.optimize": {
+    en: "Optimize",
+    ja: "最適化",
+    zh: "优化",
+  },
+  "execGraph.score": {
+    en: "Score",
+    ja: "スコア",
+    zh: "评分",
+  },
+  "execGraph.complete": {
+    en: "{done}/{total} complete",
+    ja: "{done}/{total} 完了",
+    zh: "完成 {done}/{total}",
+  },
+  "execGraph.error": {
+    en: "Error occurred",
+    ja: "エラーが発生しました",
+    zh: "发生错误",
+  },
+  "execGraph.ok": {
+    en: "All good",
+    ja: "問題なし",
+    zh: "一切正常",
+  },
+  "execGraph.title": {
+    en: "Agent Execution",
+    ja: "エージェント実行",
+    zh: "智能体执行",
+  },
+  "execGraph.eventLog": {
+    en: "Event Log",
+    ja: "イベントログ",
+    zh: "事件日志",
+  },
+  "execGraph.noEvents": {
+    en: "No events yet",
+    ja: "イベントはまだありません",
+    zh: "暂无事件",
+  },
+
+  /* ── 真机验收补漏：聊天框照片提示、上传按钮、停靠窗控件 ── */
+  "chat.placeholderPhotoHint": {
+    en: "Ask or drop a failed photo",
+    ja: "質問するか、失敗した写真をドロップ",
+    zh: "提问或拖入失败件照片",
+  },
+  "chat.uploadFailedPhoto": {
+    en: "Upload failed print photo",
+    ja: "印刷に失敗した写真をアップロード",
+    zh: "上传打印失败的照片",
+  },
+  "chatDock.float": {
+    en: "Float",
+    ja: "別窓",
+    zh: "浮窗",
+  },
+  "chatDock.floatHint": {
+    en: "Open in a separate window",
+    ja: "別ウィンドウで開く",
+    zh: "在单独窗口打开",
+  },
+  "chatDock.collapse": {
+    en: "Collapse",
+    ja: "折りたたむ",
+    zh: "收起",
+  },
+  "verdictInconclusive": {
+    en: "Inconclusive",
+    ja: "判定不能",
+    zh: "无法判定",
+  },
+  "chatDock.closePhoto": {
+    en: "close",
+    ja: "閉じる",
+    zh: "关闭",
+  },
+
 } as const;
 
 export type MessageKey = keyof typeof MESSAGES;

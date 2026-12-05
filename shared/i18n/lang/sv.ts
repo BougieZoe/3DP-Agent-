@@ -1300,4 +1300,69 @@ export const SV: Record<string, string> = {
   "matPanel.select": "Välj {name}",
   "matPanel.alternatives": "Alternativ:",
   "matPanel.filteredOut": "{count} material filtrerades bort",
+
+  // ── ChatPanel suggested questions ──
+  "chatPanel.suggestWarp": "Var kommer delen att slå sig eller gå sönder först?",
+  "chatPanel.suggestMaterial": "Är PETG eller PLA rätt material?",
+  "chatPanel.suggestSupport": "Hur minskar jag stödmaterialet?",
+  "chatPanel.suggestLayerHeight": "Vilken lagerhöjd ger bäst avvägning?",
+  "chatPanel.suggestReorient": "Bör jag rotera delen före slicning?",
+
+  // ── OptimizeButton ──
+  "optimizeButton.generate": "SKAPA OPTIMERAD STL",
+  "optimizeButton.optimizing": "OPTIMERAR...",
+  "optimizeButton.downloaded": "Optimerad STL nedladdad • {count} trianglar",
+
+  // ── Report UI chrome + PDF section labels ──
+  "report.shareReport": "Dela rapport",
+  "report.linkCopied": "✓ Länk kopierad",
+  "report.keyMetrics": "NYCKELTAL",
+  "report.circularityLoop": "CIRKULARITET (LOOP)",
+  "report.firstTimeRight": "Rätt första gången",
+  "report.expectedFailureCost": "Förväntad felkostnad",
+  "report.topRisk": "Största risk",
+  "report.wasteTotal": "Avfall totalt",
+  "report.wasteFate": "Avfallets öde",
+  "report.endOfLife": "Livslängdens slut",
+  "report.unknown": "okänd",
+  "report.compost": "komposterbar på ~{from}-{to} mån",
+  "pdf.value.yes": "Ja",
+  "pdf.value.no": "Nej",
+
+  // ── Sustainability card ──
+  "sustain.title": "HÅLLBARHET",
+  "sustain.waste": "Avfall",
+  "sustain.energy": "Energi",
+  "sustain.carbon": "CO₂",
+  "sustain.recyclable": "Återvinningsbar",
+
+  // ── Cost card ──
+  "cost.title": "KOSTNAD",
+  "cost.material": "Material",
+  "cost.machine": "Maskin",
+
+  // ── Agents tab metadata chips ──
+  "agentsTab.confidence": "konfidens",
+  "agentsTab.latency": "latens",
+  "agentsTab.cost": "kostnad",
+
+  // ── Agent execution graph ──
+  "execGraph.geometry": "Geometri",
+  "execGraph.failure": "Brottrisk",
+  "execGraph.optimize": "Optimering",
+  "execGraph.score": "Poäng",
+  "execGraph.complete": "{done}/{total} klara",
+  "execGraph.error": "Ett fel uppstod",
+  "execGraph.ok": "Allt bra",
+  "execGraph.title": "Agentkörning",
+  "execGraph.eventLog": "Händelselogg",
+  "execGraph.noEvents": "Inga händelser ännu",
+  // ── 真机验收补漏：聊天照片提示与停靠窗控件 ──
+  "chat.placeholderPhotoHint": "Fråga eller släpp ett foto på en misslyckad utskrift",
+  "chat.uploadFailedPhoto": "Ladda upp foto på misslyckad utskrift",
+  "chatDock.float": "Flytande",
+  "chatDock.floatHint": "Öppna i separat fönster",
+  "chatDock.collapse": "Fäll ihop",
+  "verdictInconclusive": "Ej avgörande",
+  "chatDock.closePhoto": "stäng",
 };

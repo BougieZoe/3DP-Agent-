@@ -1419,4 +1419,69 @@ export const ES: Record<string, string> = {
   "matPanel.select": "Seleccionar {name}",
   "matPanel.alternatives": "Alternativas:",
   "matPanel.filteredOut": "{count} materiales descartados",
+
+  // ── ChatPanel suggested questions ──
+  "chatPanel.suggestWarp": "¿Dónde se deformará o fallará primero?",
+  "chatPanel.suggestMaterial": "¿Es PETG o PLA el material adecuado?",
+  "chatPanel.suggestSupport": "¿Cómo reduzco el material de soporte?",
+  "chatPanel.suggestLayerHeight": "¿Qué altura de capa ofrece el mejor equilibrio?",
+  "chatPanel.suggestReorient": "¿Debo reorientar la pieza antes de laminar?",
+
+  // ── OptimizeButton ──
+  "optimizeButton.generate": "GENERAR STL OPTIMIZADO",
+  "optimizeButton.optimizing": "OPTIMIZANDO...",
+  "optimizeButton.downloaded": "STL optimizado descargado • {count} triángulos",
+
+  // ── Report UI chrome + PDF section labels ──
+  "report.shareReport": "Compartir informe",
+  "report.linkCopied": "✓ Enlace copiado",
+  "report.keyMetrics": "MÉTRICAS CLAVE",
+  "report.circularityLoop": "CIRCULARIDAD (LOOP)",
+  "report.firstTimeRight": "Acierto a la primera",
+  "report.expectedFailureCost": "Coste esperado de fallo",
+  "report.topRisk": "Riesgo principal",
+  "report.wasteTotal": "Residuo total",
+  "report.wasteFate": "Destino del residuo",
+  "report.endOfLife": "Fin de vida",
+  "report.unknown": "desconocido",
+  "report.compost": "compostable en ~{from}-{to} meses",
+  "pdf.value.yes": "Sí",
+  "pdf.value.no": "No",
+
+  // ── Sustainability card ──
+  "sustain.title": "SOSTENIBILIDAD",
+  "sustain.waste": "Residuo",
+  "sustain.energy": "Energía",
+  "sustain.carbon": "CO₂",
+  "sustain.recyclable": "Reciclable",
+
+  // ── Cost card ──
+  "cost.title": "COSTE",
+  "cost.material": "Material",
+  "cost.machine": "Máquina",
+
+  // ── Agents tab metadata chips ──
+  "agentsTab.confidence": "confianza",
+  "agentsTab.latency": "latencia",
+  "agentsTab.cost": "coste",
+
+  // ── Agent execution graph ──
+  "execGraph.geometry": "Geometría",
+  "execGraph.failure": "Fallo",
+  "execGraph.optimize": "Optimización",
+  "execGraph.score": "Puntuación",
+  "execGraph.complete": "{done}/{total} completados",
+  "execGraph.error": "Se produjo un error",
+  "execGraph.ok": "Todo correcto",
+  "execGraph.title": "Ejecución de agentes",
+  "execGraph.eventLog": "Registro de eventos",
+  "execGraph.noEvents": "Aún no hay eventos",
+  // ── 真机验收补漏：聊天照片提示与停靠窗控件 ──
+  "chat.placeholderPhotoHint": "Pregunta o suelta la foto de una impresión fallida",
+  "chat.uploadFailedPhoto": "Subir foto de una impresión fallida",
+  "chatDock.float": "Flotante",
+  "chatDock.floatHint": "Abrir en una ventana aparte",
+  "chatDock.collapse": "Contraer",
+  "verdictInconclusive": "No concluyente",
+  "chatDock.closePhoto": "cerrar",
 };

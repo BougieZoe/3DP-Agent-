@@ -2389,7 +2389,7 @@ export default function Home() {
                     {/* Live Floor — the agents' 3D office. This is the product's
                         identity surface: it shows WHAT the four agents are, not
                         just their numbers, so it leads the tab. */}
-                    <AgentOfficeEntry t={t} variant="live" />
+                    <AgentOfficeEntry t={t} language={language} variant="live" />
 
                     {/* Orientation also lives here, next to the optimisation
                         advice it competes with. Tabs unmount, so only one copy
@@ -2468,19 +2468,19 @@ export default function Home() {
                               {/* Confidence & Metadata */}
                               <div className="grid grid-cols-3 gap-2 text-center">
                                 <div className="border border-border/30 rounded-sm p-2">
-                                  <div className="text-[10px] text-muted-foreground/50 mb-0.5">confidence</div>
+                                  <div className="text-[10px] text-muted-foreground/50 mb-0.5">{t('agentsTab.confidence')}</div>
                                   <div className="text-xs font-mono text-primary">
                                     {Math.round(agentRun.consensus.jev.jevConfidence * 100)}%
                                   </div>
                                 </div>
                                 <div className="border border-border/30 rounded-sm p-2">
-                                  <div className="text-[10px] text-muted-foreground/50 mb-0.5">latency</div>
+                                  <div className="text-[10px] text-muted-foreground/50 mb-0.5">{t('agentsTab.latency')}</div>
                                   <div className="text-xs font-mono text-primary">
                                     {agentRun.consensus.jev.jevLatencyMs}ms
                                   </div>
                                 </div>
                                 <div className="border border-border/30 rounded-sm p-2">
-                                  <div className="text-[10px] text-muted-foreground/50 mb-0.5">cost</div>
+                                  <div className="text-[10px] text-muted-foreground/50 mb-0.5">{t('agentsTab.cost')}</div>
                                   <div className="text-xs font-mono text-primary">
                                     ${agentRun.consensus.jev.jevCostUsd.toFixed(4)}
                                   </div>
@@ -2541,7 +2541,7 @@ export default function Home() {
                                   result.verdict === 'pass' ? 'text-emerald-400 border-emerald-400/30 bg-emerald-400/5'
                                     : result.verdict === 'warning' ? 'text-yellow-400 border-yellow-400/30 bg-yellow-400/5'
                                     : 'text-red-400 border-red-400/30 bg-red-400/5'
-                                }`}>{result.verdict}</span>
+                                }`}>{result.verdict === 'pass' ? t('verdictPass') : result.verdict === 'warning' ? t('verdictWarning') : result.verdict === 'fail' ? t('verdictFail') : t('verdictInconclusive')}</span>
                                 <span className="text-xs font-mono text-muted-foreground">{Math.round(result.score ?? 0)}</span>
                               </div>
                             </div>
@@ -2582,6 +2582,7 @@ export default function Home() {
                             suggestions={optSuggestions}
                             markers={agentMarkers}
                             originalFileName={uploadedModel.fileName}
+                            language={language}
                           />
                         )}
 
@@ -2802,7 +2803,7 @@ export default function Home() {
                 )}
                 {/* Identity before capability list: the Live Floor says what
                     this product IS; the feature list says what it does. */}
-                <AgentOfficeEntry t={t} variant="hero" />
+                <AgentOfficeEntry t={t} language={language} variant="hero" />
                 <FeaturesSection t={t} onNavigate={handleFeatureNavigate} />
               </div>
             )}
@@ -2834,6 +2835,7 @@ export default function Home() {
       <AgentExecutionGraph
         isVisible={showAgentGraph}
         onClose={() => setShowAgentGraph(false)}
+        language={language}
       />
       {uploadedModel && voiceModel && (
         <Suspense fallback={null}>

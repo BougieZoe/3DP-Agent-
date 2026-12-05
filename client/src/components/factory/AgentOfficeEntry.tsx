@@ -3,7 +3,7 @@ import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Maximize2 } from 'lucide-react';
 import { getTelemetryHub } from '@/agents/core';
-import type { translations } from '@/lib/i18n';
+import type { Language, translations } from '@/lib/i18n';
 
 type TKey = keyof (typeof translations)['en'];
 type T = (key: TKey) => string;
@@ -28,11 +28,34 @@ const OFFICE_PREVIEW_URL = '/office.html?hud=0&perf=0';
  * the 3D scene accordingly. The office page answers with `office-ready` once
  * its scene is up; only then do we push, and we re-push a full snapshot so
  * an office page that mounted late still catches up.
+ *
+ * Language travels on its own `office-locale` message: the frame is a static
+ * document with its own defaults, so the host replays the current UI language
+ * as soon as the frame is ready and again on every language switch. The
+ * agent-status channels (`office-event` / `office-consensus`) are untouched.
  */
-function useOfficeBridge(iframeRef: RefObject<HTMLIFrameElement | null>, quality?: 'high') {
+function useOfficeBridge(iframeRef: RefObject<HTMLIFrameElement | null>, language: Language, quality?: 'high') {
   const readyRef = useRef(false);
   const lastRef = useRef<Record<string, string>>({});
   const pendingScoreRef = useRef<number | null>(null);
+  const localeRef = useRef<Language>(language);
+
+  const pushLocale = useCallback(
+    (locale: Language) => {
+      const w = iframeRef.current?.contentWindow;
+      if (!w) return;
+      w.postMessage({ type: 'office-locale', locale }, window.location.origin);
+    },
+    [iframeRef],
+  );
+
+  // A language switch re-renders the host while the frame stays mounted, so the
+  // new locale is pushed straight through; the first push happens on `office-ready`.
+  useEffect(() => {
+    localeRef.current = language;
+    if (!readyRef.current) return;
+    pushLocale(language);
+  }, [language, pushLocale]);
 
   const push = useCallback(
     (agentId: string, status: string) => {
@@ -84,6 +107,7 @@ function pinQuality(win: Window | null, quality: 'high', timeoutMs = 8000) {
       if (e.source !== iframeRef.current?.contentWindow) return;
       if ((e.data as { type?: string })?.type !== 'office-ready') return;
       readyRef.current = true;
+      pushLocale(localeRef.current);
       if (quality) pinQuality(iframeRef.current?.contentWindow ?? null, quality);
       for (const a of getTelemetryHub().getAll()) push(a.agentId, a.status);
       if (pendingScoreRef.current != null) {
@@ -93,7 +117,7 @@ function pinQuality(win: Window | null, quality: 'high', timeoutMs = 8000) {
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
-  }, [push, pushConsensus, quality]);
+  }, [push, pushConsensus, pushLocale, quality]);
 
   // Consensus score from the orchestrator (CustomEvent 'agent-consensus').
   useEffect(() => {
@@ -123,11 +147,11 @@ function pinQuality(win: Window | null, quality: 'high', timeoutMs = 8000) {
  * Fullscreen overlay — the office fills the viewport; a slim top bar carries the
  * Live Floor identity and the exit affordance (ESC also closes).
  */
-function OfficeOverlay({ t, onClose }: { t: T; onClose: () => void }) {
+function OfficeOverlay({ t, language, onClose }: { t: T; language: Language; onClose: () => void }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   // Fullscreen owns the whole viewport, so pin the quality tier: auto-tiering
   // would soften it on Retina the moment fps dips.
-  useOfficeBridge(iframeRef, 'high');
+  useOfficeBridge(iframeRef, language, 'high');
 
   const exitNow = useCallback(() => onClose(), [onClose]);
 
@@ -224,9 +248,9 @@ function OfficeBanner({ t, onOpen }: { t: T; onOpen: () => void }) {
  * hands the click off to the fullscreen overlay; the embedded iframe stays
  * pointer-inert so it can neither swallow that click nor steal focus.
  */
-function OfficeLivePreview({ t, onOpen }: { t: T; onOpen: () => void }) {
+function OfficeLivePreview({ t, language, onOpen }: { t: T; language: Language; onOpen: () => void }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  useOfficeBridge(iframeRef);
+  useOfficeBridge(iframeRef, language);
 
   return (
     <div className="group relative overflow-hidden rounded-sm border border-primary/30 bg-card">
@@ -257,9 +281,11 @@ function OfficeLivePreview({ t, onOpen }: { t: T; onOpen: () => void }) {
  */
 export function AgentOfficeEntry({
   t,
+  language,
   variant = 'hero',
 }: {
   t: T;
+  language: Language;
   variant?: 'hero' | 'live';
 }) {
   const [open, setOpen] = useState(false);
@@ -268,11 +294,11 @@ export function AgentOfficeEntry({
   return (
     <>
       {variant === 'live' ? (
-        <OfficeLivePreview t={t} onOpen={() => setOpen(true)} />
+        <OfficeLivePreview t={t} language={language} onOpen={() => setOpen(true)} />
       ) : (
         <OfficeBanner t={t} onOpen={() => setOpen(true)} />
       )}
-      {open && <OfficeOverlay t={t} onClose={close} />}
+      {open && <OfficeOverlay t={t} language={language} onClose={close} />}
     </>
   );
 }
