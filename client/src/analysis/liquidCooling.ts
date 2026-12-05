@@ -18,6 +18,7 @@
 // flag the conditions a real leak/channel failure needs.
 
 import type { UnifiedAnalysis } from './types';
+import { CONTENT, translate, type ContentLang } from '@shared/i18n/content';
 
 /** Coolant-pressure wall threshold (mm). Conservative for any metal. */
 export const PRESSURE_WALL_MM = 0.8;
@@ -53,7 +54,10 @@ export interface LiquidCoolingInput {
   powderTrap?: boolean;
 }
 
-export function computeLiquidCoolingMetrics(input: LiquidCoolingInput): LiquidCoolingResult {
+export function computeLiquidCoolingMetrics(
+  input: LiquidCoolingInput,
+  language: ContentLang = 'en',
+): LiquidCoolingResult {
   const { minWallThicknessMm, p5WallThicknessMm, thinWallRatio, surfaceAreaMm2, volumeMm3, shellCount, enclosedCavity, powderTrap } = input;
 
   // ── Leak risk: pressure walls below threshold + thin-wall extent ──────────
@@ -81,16 +85,16 @@ export function computeLiquidCoolingMetrics(input: LiquidCoolingInput): LiquidCo
   const overallRisk = Math.min(1, 0.45 * leakRisk + 0.4 * channelRisk + 0.15 * (1 - heatExchangeProxy));
 
   const concerns: string[] = [];
-  if (leakRisk >= 0.5) concerns.push('⚠ coolant leak risk — pressure walls below ~0.8mm');
+  if (leakRisk >= 0.5) concerns.push(translate(CONTENT, 'lc.concern.leak', language));
   if (channelRisk >= 0.5) {
     concerns.push(
       powderTrap
-        ? '⚠ internal channel traps metal powder — needs escape holes or it clogs'
-        : '⚠ enclosed cavity with no exit — coolant cannot flow through',
+        ? translate(CONTENT, 'lc.concern.powderTrap', language)
+        : translate(CONTENT, 'lc.concern.deadEnd', language),
     );
   }
-  if (heatExchangeProxy < 0.25) concerns.push('⚠ low surface-area-to-volume — poor heat exchange for a cooling part');
-  if (concerns.length === 0) concerns.push('Channel geometry looks reasonable for liquid cooling.');
+  if (heatExchangeProxy < 0.25) concerns.push(translate(CONTENT, 'lc.concern.lowSurface', language));
+  if (concerns.length === 0) concerns.push(translate(CONTENT, 'lc.concern.ok', language));
 
   return {
     leakRisk,
@@ -103,7 +107,10 @@ export function computeLiquidCoolingMetrics(input: LiquidCoolingInput): LiquidCo
 }
 
 /** Build the liquid-cooling input straight from a UnifiedAnalysis. */
-export function liquidCoolingFromUnified(unified: UnifiedAnalysis): LiquidCoolingResult | null {
+export function liquidCoolingFromUnified(
+  unified: UnifiedAnalysis,
+  language: ContentLang = 'en',
+): LiquidCoolingResult | null {
   const metrics = unified.metrics?.result;
   // Volume feeds channel sizing — refuse on an open shell.
   if (!metrics || metrics.meshVolumeMm3 <= 0 || !metrics.volumeReliable) return null;
@@ -118,5 +125,5 @@ export function liquidCoolingFromUnified(unified: UnifiedAnalysis): LiquidCoolin
     shellCount: topology?.shellCount ?? 1,
     enclosedCavity: (topology?.shellCount ?? 1) > 1,
     powderTrap: pbf?.powderTrap,
-  });
+  }, language);
 }

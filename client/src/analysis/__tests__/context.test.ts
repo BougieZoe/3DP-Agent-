@@ -53,4 +53,26 @@ describe('object-context assessment', () => {
     expect(ctx.topConcerns.some(c => c.toLowerCase().includes('leak'))).toBe(true);
     expect(ctx.topConcerns.some(c => c.toLowerCase().includes('coolant'))).toBe(true);
   });
+
+  it('localizes concerns in the selected language without changing the semantics', () => {
+    const unified = fakeUnified();
+    const en = assessContext(unified, 'general', 'en');
+    const ja = assessContext(unified, 'general', 'ja');
+    const zh = assessContext(unified, 'general', 'zh');
+    expect(en.topConcerns.join(' ')).toContain('No application-specific concerns');
+    expect(ja.topConcerns.join(' ')).toContain('懸念は検出されませんでした');
+    expect(zh.topConcerns.join(' ')).toContain('未发现特定风险项');
+    // Same number of items and same risk verdict — only the wording changes.
+    expect(ja.topConcerns.length).toBe(en.topConcerns.length);
+    expect(zh.overallRisk).toBe(en.overallRisk);
+  });
+
+  it('localizes thin-wall concerns for structural context in ja', () => {
+    const ctx = assessContext(
+      fakeUnified({ metrics: { moduleName: 'metrics', confidence: 1.0 as const, durationMs: 0, result: { minWallThicknessMm: 0.4, overhang: { ratio: 0.6 } } as never, explanation: '' } }),
+      'structural',
+      'ja',
+    );
+    expect(ctx.topConcerns.some(c => c.includes('薄い壁'))).toBe(true);
+  });
 });
