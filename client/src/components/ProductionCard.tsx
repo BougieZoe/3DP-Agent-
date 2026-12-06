@@ -10,7 +10,7 @@ export function ProductionCard({ analysis, material, language }: {
   language: Language;
 }) {
   const t = (key: keyof typeof import('@/lib/i18n').translations.en) => getTranslation(language, key);
-  const prod = productionFromUnified(analysis, material);
+  const prod = productionFromUnified(analysis, material, language);
   if (!prod) return null;
 
   const verdictLabel =
