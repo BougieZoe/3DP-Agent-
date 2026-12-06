@@ -2,16 +2,19 @@ import { useState } from 'react';
 import * as THREE from 'three';
 import { applySuggestions, cloneGeometry, countTriangles } from '@/lib/geometryEditor';
 import { downloadSTL } from '@/lib/exportService';
+import { CONTENT, translate } from '@shared/i18n/content';
+import type { Language } from '@/lib/i18n';
 
 interface OptimizeButtonProps {
   geometry: THREE.BufferGeometry;
   suggestions: Array<{ type: string; priority: string }>;
   markers: Array<{ severity: number; position: { x: number; y: number; z: number }; type: string }>;
   originalFileName: string;
+  language: Language;
   onOptimized?: (geo: THREE.BufferGeometry) => void;
 }
 
-export function OptimizeButton({ geometry, suggestions, markers, originalFileName, onOptimized }: OptimizeButtonProps) {
+export function OptimizeButton({ geometry, suggestions, markers, originalFileName, language, onOptimized }: OptimizeButtonProps) {
   const [optimizing, setOptimizing] = useState(false);
   const [optimizedGeo, setOptimizedGeo] = useState<THREE.BufferGeometry | null>(null);
 
@@ -47,14 +50,14 @@ export function OptimizeButton({ geometry, suggestions, markers, originalFileNam
         className="w-full py-2.5 text-xs font-mono border border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground rounded-sm transition-all disabled:opacity-50 flex items-center justify-center gap-2"
       >
         {optimizing ? (
-          <><span className="w-2 h-2 bg-primary rounded-full animate-pulse" /> OPTIMIZING...</>
+          <><span className="w-2 h-2 bg-primary rounded-full animate-pulse" /> {translate(CONTENT, 'optimizeButton.optimizing', language)}</>
         ) : (
-          <><span className="text-sm">⚡</span> GENERATE OPTIMIZED STL</>
+          <><span className="text-sm">⚡</span> {translate(CONTENT, 'optimizeButton.generate', language)}</>
         )}
       </button>
       {optimizedGeo && (
         <div className="text-[10px] font-mono text-muted-foreground/50 text-center">
-          Optimized STL downloaded • {countTriangles(optimizedGeo)} triangles
+          {translate(CONTENT, 'optimizeButton.downloaded', language, { count: countTriangles(optimizedGeo) })}
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Language } from '@/lib/i18n';
-import { pickLang } from '@shared/i18n/content';
+import { CONTENT, translate } from '@shared/i18n/content';
 import type { UnifiedAnalysis } from '@/analysis/types';
 import type { Material } from '@shared/domain/material';
 import { MATERIALS } from '@shared/domain/material';
@@ -11,14 +11,9 @@ interface Props {
   language: Language;
 }
 
-const L = {
-  en: { title: 'COST', mat: 'Material', time: 'Machine', disclaimer: 'Estimate only' },
-  ja: { title: 'コスト', mat: '材料', time: '機械', disclaimer: '推定のみ' },
-  zh: { title: '成本', mat: '材料', time: '机器', disclaimer: '仅为估算' },
-};
-
 export function CostCard({ unifiedAnalysis, material, language }: Props) {
-  const t = pickLang(L, language);
+  const t = (key: 'cost.title' | 'cost.material' | 'cost.machine') =>
+    translate(CONTENT, key, language);
 
   const data = useMemo(() => {
     const pt = unifiedAnalysis.printTime?.result;
@@ -50,8 +45,10 @@ export function CostCard({ unifiedAnalysis, material, language }: Props) {
   return (
     <div className="border border-border/50 rounded-lg bg-card/30 p-3 space-y-2">
       <div className="flex items-baseline justify-between">
-        <span className="text-[9px] font-mono text-muted-foreground/50 uppercase tracking-wider">{t.title}</span>
-        <span className="text-[8px] font-mono uppercase tracking-wider text-muted-foreground/30">HEURISTIC</span>
+        <span className="text-[9px] font-mono text-muted-foreground/50 uppercase tracking-wider">{t('cost.title')}</span>
+        <span className="text-[8px] font-mono uppercase tracking-wider text-muted-foreground/30">
+          {translate(CONTENT, 'finding.mfgHeuristicBadge', language)}
+        </span>
         <span className="text-lg font-mono font-bold text-primary">${data.total.toFixed(2)}</span>
       </div>
 
@@ -61,8 +58,8 @@ export function CostCard({ unifiedAnalysis, material, language }: Props) {
       </div>
 
       <div className="flex justify-between text-[10px] font-mono text-muted-foreground/60">
-        <span>{t.mat} ${(data.matCost).toFixed(2)}</span>
-        <span>{t.time} ${data.machineCost.toFixed(2)}</span>
+        <span>{t('cost.material')} ${(data.matCost).toFixed(2)}</span>
+        <span>{t('cost.machine')} ${data.machineCost.toFixed(2)}</span>
         <span>{data.weight.toFixed(0)}g · {data.time >= 60 ? `${(data.time / 60).toFixed(1)}h` : `${data.time}m`}</span>
       </div>
 

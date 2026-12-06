@@ -381,6 +381,36 @@ const I18N = {
 let LOCALE = CONFIG.locale;                    // 场景 UI 文案（牌子 / 提示条）
 let CHAT_LOCALE = CONFIG.chatLocale;           // 角色对话气泡文案（默认美式英语）
 
+/* 宿主页界面语言码（en / zh / ja / ko / de / es / fr / it / sv）→ BCP-47 标签。
+   场景文案字典目前只有 en-US / zh-CN 两套，其余语言按 t() 规则回落 en-US；
+   但 <html lang> 与语音（TTS / STT）始终跟随宿主页下发的语言，不再固定中文。 */
+const LOCALE_TAGS = {
+  en: "en-US", "en-US": "en-US",
+  zh: "zh-CN", "zh-CN": "zh-CN",
+  ja: "ja-JP", "ja-JP": "ja-JP",
+  ko: "ko-KR", "ko-KR": "ko-KR",
+  de: "de-DE", "de-DE": "de-DE",
+  es: "es-ES", "es-ES": "es-ES",
+  fr: "fr-FR", "fr-FR": "fr-FR",
+  it: "it-IT", "it-IT": "it-IT",
+  sv: "sv-SE", "sv-SE": "sv-SE"
+};
+/** 归一化语言码：已知码映射为 BCP-47 标签，其余原样透传；空值返回 null */
+function normalizeLocale(code){
+  if (code == null) return null;
+  const s = String(code).trim();
+  if (!s) return null;
+  return LOCALE_TAGS[s] || s;
+}
+/** 同步 <html lang>：无障碍朗读与浏览器语音都读这个值 */
+function syncDocumentLang(tag){
+  if (tag && typeof document !== "undefined" && document.documentElement){
+    document.documentElement.lang = tag;
+  }
+}
+/** 语音（播报 / 识别）语言：跟随对话语言，不再固定 zh-CN */
+function speechLocale(){ return normalizeLocale(CHAT_LOCALE) || "en-US"; }
+
 /** 取文案：支持 "a.b.c" 点路径，缺省回落到 en-US，再回落到 key 本身 */
 function pickLocale(loc, key){
   const dict = I18N[loc];
@@ -8780,7 +8810,7 @@ function callVoiceFallback(sayText){
   if (w && w.speechSynthesis && typeof w.SpeechSynthesisUtterance === "function"){
     try {
       const u = new w.SpeechSynthesisUtterance(sayText);
-      u.lang = "zh-CN";
+      u.lang = speechLocale();
       w.speechSynthesis.cancel();
       w.speechSynthesis.speak(u);
       callVoiceHint("");
@@ -8838,7 +8868,7 @@ function callListen(on){
   try {
     if (CALLV.rec){ try { CALLV.rec.stop(); } catch(e){} }
     const rec = new SR();
-    rec.lang = "zh-CN";
+    rec.lang = speechLocale();
     rec.continuous = false;
     rec.interimResults = true;
     CALLV.recBase = CALL.input ? CALL.input.value : "";
@@ -10715,11 +10745,12 @@ window.__office = {
   say(k, text){ say(k, text); },
   /* 切换语言：{ui: 场景牌子文案, chat: 对话气泡文案}，也可直接传字符串只切 UI */
   setLocale(opts){
-    if (typeof opts === "string"){ LOCALE = opts; }
+    if (typeof opts === "string"){ LOCALE = normalizeLocale(opts) || LOCALE; }
     else if (opts){
-      if (opts.ui) LOCALE = opts.ui;
-      if (opts.chat) CHAT_LOCALE = opts.chat;
+      if (opts.ui) LOCALE = normalizeLocale(opts.ui) || LOCALE;
+      if (opts.chat) CHAT_LOCALE = normalizeLocale(opts.chat) || CHAT_LOCALE;
     }
+    syncDocumentLang(LOCALE);   // <html lang> 跟随界面语言
     refreshTips();          // 机器提示条文案
     return { ui: LOCALE, chat: CHAT_LOCALE };
   },

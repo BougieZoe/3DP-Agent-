@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Language } from '@/lib/i18n';
-import { pickLang } from '@shared/i18n/content';
+import { CONTENT, translate } from '@shared/i18n/content';
 import type { UnifiedAnalysis } from '@/analysis/types';
 import type { Material } from '@shared/domain/material';
 
@@ -9,12 +9,6 @@ interface Props {
   material: Material;
   language: Language;
 }
-
-const L = {
-  en: { title: 'SUSTAINABILITY', waste: 'Waste', energy: 'Energy', carbon: 'CO₂', recyclable: 'Recyclable' },
-  ja: { title: 'サステナビリティ', waste: '廃棄', energy: 'エネルギー', carbon: 'CO₂', recyclable: 'リサイクル' },
-  zh: { title: '可持续性', waste: '浪费', energy: '能耗', carbon: '碳排', recyclable: '可回收' },
-};
 
 const MAT_ENV: Record<string, { recyclable: boolean; co2PerKg: number }> = {
   PLA: { recyclable: true, co2PerKg: 1.8 },
@@ -27,7 +21,8 @@ const MAT_ENV: Record<string, { recyclable: boolean; co2PerKg: number }> = {
 };
 
 export function SustainabilityCard({ unifiedAnalysis, material, language }: Props) {
-  const t = pickLang(L, language);
+  const t = (key: 'sustain.title' | 'sustain.waste' | 'sustain.energy' | 'sustain.carbon' | 'sustain.recyclable') =>
+    translate(CONTENT, key, language);
 
   const data = useMemo(() => {
     const m = unifiedAnalysis.metrics?.result;
@@ -63,7 +58,7 @@ export function SustainabilityCard({ unifiedAnalysis, material, language }: Prop
   return (
     <div className="border border-border/50 rounded-lg bg-card/30 p-3 space-y-2">
       <div className="flex items-baseline justify-between">
-        <span className="text-[9px] font-mono text-muted-foreground/50 uppercase tracking-wider">{t.title}</span>
+        <span className="text-[9px] font-mono text-muted-foreground/50 uppercase tracking-wider">{t('sustain.title')}</span>
         <span className={`text-lg font-mono font-bold ${data.gradeColor}`}>{data.grade}</span>
       </div>
 
@@ -72,11 +67,11 @@ export function SustainabilityCard({ unifiedAnalysis, material, language }: Prop
       </div>
 
       <div className="flex justify-between text-[10px] font-mono text-muted-foreground/60">
-        <span>{t.waste} {data.waste}%</span>
-        <span>{t.energy} {data.energy}kWh</span>
-        <span>{t.carbon} {data.carbon}kg</span>
+        <span>{t('sustain.waste')} {data.waste}%</span>
+        <span>{t('sustain.energy')} {data.energy}kWh</span>
+        <span>{t('sustain.carbon')} {data.carbon}kg</span>
         <span className={data.recyclable ? 'text-emerald-400/60' : 'text-muted-foreground/30'}>
-          {data.recyclable ? '♻' : '—'} {t.recyclable}
+          {data.recyclable ? '♻' : '—'} {t('sustain.recyclable')}
         </span>
       </div>
     </div>

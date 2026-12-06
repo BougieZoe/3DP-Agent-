@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- 初始语言为 en；宿主页通过 office-locale 消息下发后改写本属性（见页尾 bridge） -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -27,7 +28,7 @@
 <body>
 <canvas id="gl"></canvas>
 <div class="vignette"></div>
-<div class="hud"><span class="live"></span><b>Live Floor</b><span>· Agent Office</span></div>
+<div class="hud"><span class="live"></span><b data-i18n="hudLive">Live Floor</b><span>· <span data-i18n="hudOffice">Agent Office</span></span></div>
 <!-- three.js 全局单文件：核心 + GLTFLoader + SkeletonUtils。
      经典 script 同步加载 → 执行到下方模块脚本时 window.THREE 必已就绪；
      不再走模块 import 方式（该方式在部分静态服务 / iframe 环境下会因 MIME
@@ -61,6 +62,47 @@ function mapStatus(s) {
   return (s === "idle" || s === "running" || s === "done" || s === "error") ? s : null;
 }
 function office() { return window.__office; }
+/* 语言桥：宿主页下发界面语言码（en / zh / ja / ko / de / es / fr / it / sv），
+   映射为 BCP-47 后转交给 office3d 的 setLocale（场景 UI + 对话语言），
+   并同步 <html lang> 供无障碍朗读与语音合成使用。独立于 office-event /
+   office-consensus 通道，不复用它们的消息类型。 */
+const LOCALE_TAG = {
+  en: "en-US", zh: "zh-CN", ja: "ja-JP", ko: "ko-KR", de: "de-DE",
+  es: "es-ES", fr: "fr-FR", it: "it-IT", sv: "sv-SE"
+};
+/* HUD 小字典：仅覆盖本页开头那几条静态 HUD 文案（data-i18n 回填）。
+   场景内标注仍由 office3d.js 的 setLocale 负责，这里不扩成九语大表。 */
+const HUD_TEXT = {
+  en: { hudLive: "Live Floor", hudOffice: "Agent Office" },
+  zh: { hudLive: "实时车间", hudOffice: "智能体办公室" },
+  ja: { hudLive: "リアルタイムフロア", hudOffice: "エージェントオフィス" },
+  ko: { hudLive: "실시간 플로어", hudOffice: "에이전트 오피스" },
+  de: { hudLive: "Live-Ebene", hudOffice: "Agenten-Büro" },
+  es: { hudLive: "Planta en vivo", hudOffice: "Oficina de agentes" },
+  fr: { hudLive: "Atelier en direct", hudOffice: "Bureau des agents" },
+  it: { hudLive: "Piano live", hudOffice: "Ufficio agenti" },
+  sv: { hudLive: "Live-golv", hudOffice: "Agentkontor" }
+};
+function applyHudText(code) {
+  const short = String(code || "").slice(0, 2).toLowerCase();
+  const dict = HUD_TEXT[short] || HUD_TEXT.en;
+  const nodes = document.querySelectorAll("[data-i18n]");
+  for (let i = 0; i < nodes.length; i++) {
+    const key = nodes[i].getAttribute("data-i18n");
+    if (key && dict[key]) nodes[i].textContent = dict[key];
+  }
+}
+let pendingLocale = null;
+function applyLocale(code) {
+  if (typeof code !== "string" || !code) return;
+  const tag = LOCALE_TAG[code] || code;
+  document.documentElement.lang = tag;
+  applyHudText(code);
+  const o = office();
+  if (!o || typeof o.setLocale !== "function") { pendingLocale = tag; return; }
+  try { o.setLocale({ ui: tag, chat: tag }); } catch (_) { /* 场景侧自管错误 */ }
+  pendingLocale = null;
+}
 const queue = [];
 let draining = false;
 function enqueue(ev) {
@@ -86,8 +128,11 @@ window.addEventListener("message", (e) => {
      跨源页面即使能嵌进来也驱动不了场景。 */
   if (e.origin !== location.origin) return;
   const d = e.data;
+  if (!d) return;
+  /* 语言消息先于场景就绪也要记住，不能因为 office 未就绪而丢弃 */
+  if (d.type === "office-locale") { applyLocale(d.locale); return; }
   const o = office();
-  if (!d || !o) return;
+  if (!o) return;
   if (d.type === "office-event" && HOST_KEY[d.agent]) {
     const st = mapStatus(d.status);
     if (!st) return;
@@ -100,6 +145,7 @@ let waited = 0;
 const wait = setInterval(() => {
   if (office() || (waited += 1) > 80) {
     clearInterval(wait);
+    if (pendingLocale) applyLocale(pendingLocale);
     if (window.parent && window.parent !== window) {
       try { window.parent.postMessage({ type: "office-ready" }, location.origin); } catch (_) {}
     }

@@ -10,17 +10,22 @@
 import { useEffect, useState } from 'react';
 import { getAgentStateManager, type AgentState, type AgentEvent } from '@/agents/agentState';
 import type { AgentId } from '@shared/domain/agent';
+import type { Language } from '@/lib/i18n';
+import { CONTENT, translate } from '@shared/i18n/content';
 
 interface AgentExecutionGraphProps {
   isVisible: boolean;
   onClose: () => void;
+  language: Language;
 }
 
-const AGENT_LABELS: Record<AgentId, string> = {
-  geometry_analyst: 'Geometry',
-  failure_predictor: 'Failure',
-  optimization_advisor: 'Optimize',
-  printability_scorer: 'Score',
+type AgentLabelKey = 'execGraph.geometry' | 'execGraph.failure' | 'execGraph.optimize' | 'execGraph.score';
+
+const AGENT_LABEL_KEYS: Record<AgentId, AgentLabelKey> = {
+  geometry_analyst: 'execGraph.geometry',
+  failure_predictor: 'execGraph.failure',
+  optimization_advisor: 'execGraph.optimize',
+  printability_scorer: 'execGraph.score',
 };
 
 const AGENT_COLORS: Record<AgentId, string> = {
@@ -37,7 +42,7 @@ const STATUS_STYLES: Record<string, string> = {
   error: 'bg-red-500/20 text-red-400',
 };
 
-export function AgentExecutionGraph({ isVisible, onClose }: AgentExecutionGraphProps) {
+export function AgentExecutionGraph({ isVisible, onClose, language }: AgentExecutionGraphProps) {
   const [state, setState] = useState<AgentState | null>(null);
   const [events, setEvents] = useState<AgentEvent[]>([]);
 
@@ -64,7 +69,7 @@ export function AgentExecutionGraph({ isVisible, onClose }: AgentExecutionGraphP
       <div className="w-full max-w-lg bg-background border border-border/40 rounded-lg p-6 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-mono font-semibold">Agent Execution</h2>
+          <h2 className="text-lg font-mono font-semibold">{translate(CONTENT, 'execGraph.title', language)}</h2>
           <button
             onClick={onClose}
             className="text-muted-foreground hover:text-foreground transition-colors"
@@ -92,7 +97,7 @@ export function AgentExecutionGraph({ isVisible, onClose }: AgentExecutionGraphP
                   <div className={`w-2 h-2 rounded-full bg-${color}-400 ${
                     status === 'running' ? 'animate-pulse' : ''
                   }`} />
-                  <span className="text-sm font-mono">{AGENT_LABELS[agentId]}</span>
+                  <span className="text-sm font-mono">{translate(CONTENT, AGENT_LABEL_KEYS[agentId], language)}</span>
                 </div>
                 <span className={`text-xs px-2 py-0.5 rounded ${STATUS_STYLES[status]}`}>
                   {status}
@@ -105,15 +110,15 @@ export function AgentExecutionGraph({ isVisible, onClose }: AgentExecutionGraphP
         {/* Dependency Arrows */}
         <div className="flex justify-center mb-4">
           <div className="text-xs text-muted-foreground font-mono">
-            Geometry → Failure + Optimize → Score
+            {`${translate(CONTENT, 'execGraph.geometry', language)} → ${translate(CONTENT, 'execGraph.failure', language)} + ${translate(CONTENT, 'execGraph.optimize', language)} → ${translate(CONTENT, 'execGraph.score', language)}`}
           </div>
         </div>
 
         {/* Event Log */}
         <div className="border border-border/40 rounded-lg p-3 max-h-40 overflow-y-auto">
-          <div className="text-xs text-muted-foreground mb-2">Event Log</div>
+          <div className="text-xs text-muted-foreground mb-2">{translate(CONTENT, 'execGraph.eventLog', language)}</div>
           {events.length === 0 ? (
-            <div className="text-xs text-muted-foreground/50">No events yet</div>
+            <div className="text-xs text-muted-foreground/50">{translate(CONTENT, 'execGraph.noEvents', language)}</div>
           ) : (
             <div className="space-y-1">
               {events.map((event, idx) => (
@@ -143,10 +148,13 @@ export function AgentExecutionGraph({ isVisible, onClose }: AgentExecutionGraphP
         {/* Summary */}
         <div className="mt-4 pt-4 border-t border-border/40 flex justify-between text-xs text-muted-foreground">
           <span>
-            {Object.values(state.status).filter(s => s === 'done').length}/{agents.length} complete
+            {translate(CONTENT, 'execGraph.complete', language, {
+              done: Object.values(state.status).filter(s => s === 'done').length,
+              total: agents.length,
+            })}
           </span>
           <span>
-            {state.error ? 'Error occurred' : 'All good'}
+            {state.error ? translate(CONTENT, 'execGraph.error', language) : translate(CONTENT, 'execGraph.ok', language)}
           </span>
         </div>
       </div>

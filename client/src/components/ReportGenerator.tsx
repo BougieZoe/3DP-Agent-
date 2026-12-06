@@ -617,22 +617,24 @@ function drawProductionSection(doc: JsPDF, prod: ProductionSuitability, lang: La
 
 /**
  * Circularity (LOOP) section — first-time-right, waste fate, natural end.
- * Raw English labels (same precedent as "KEY METRICS"): the loop module's
- * reasons are English literals, so no i18n keys are introduced here.
+ * Labels come from the shared catalogue so every UI language renders in its own
+ * script; the loop module's data values (e.g. waste fate) stay as raw literals.
  * Draws nothing when the analysis ran without a material (loop absent).
  */
-function drawLoopSection(doc: JsPDF, analysis: UnifiedAnalysis, y: number): number {
+function drawLoopSection(doc: JsPDF, analysis: UnifiedAnalysis, lang: Language, y: number): number {
   const loop = analysis.loop?.result;
   if (!loop) return y;
-  y = drawSectionHeader(doc, "CIRCULARITY (LOOP)", y);
-  y = drawDataRow(doc, "First-time-right", `${loop.firstTime.score}/100`, y, loop.firstTime.score < 50);
-  y = drawDataRow(doc, "Expected failure cost", `$${loop.firstTime.expectedFailureCostUsd.toFixed(2)}`, y);
+  y = drawSectionHeader(doc, translate(CONTENT, 'report.circularityLoop', lang), y);
+  y = drawDataRow(doc, translate(CONTENT, 'report.firstTimeRight', lang), `${loop.firstTime.score}/100`, y, loop.firstTime.score < 50);
+  y = drawDataRow(doc, translate(CONTENT, 'report.expectedFailureCost', lang), `$${loop.firstTime.expectedFailureCostUsd.toFixed(2)}`, y);
   if (loop.firstTime.drivers.length > 0) {
-    y = drawDataRow(doc, "Top risk", loop.firstTime.drivers[0], y);
+    y = drawDataRow(doc, translate(CONTENT, 'report.topRisk', lang), loop.firstTime.drivers[0], y);
   }
-  y = drawDataRow(doc, "Waste total", `${loop.waste.totalWasteGrams} g (${(loop.waste.wasteRatio * 100).toFixed(1)}%)`, y);
-  y = drawDataRow(doc, "Waste fate", loop.waste.fate, y, loop.waste.fate === 'landfill');
-  y = drawDataRow(doc, "End of life", loop.eol.monthsCompost != null ? `~${loop.eol.monthsCompost[0]}-${loop.eol.monthsCompost[1]} mo compost` : "unknown", y);
+  y = drawDataRow(doc, translate(CONTENT, 'report.wasteTotal', lang), `${loop.waste.totalWasteGrams} g (${(loop.waste.wasteRatio * 100).toFixed(1)}%)`, y);
+  y = drawDataRow(doc, translate(CONTENT, 'report.wasteFate', lang), loop.waste.fate, y, loop.waste.fate === 'landfill');
+  y = drawDataRow(doc, translate(CONTENT, 'report.endOfLife', lang), loop.eol.monthsCompost != null
+    ? translate(CONTENT, 'report.compost', lang, { from: loop.eol.monthsCompost[0], to: loop.eol.monthsCompost[1] })
+    : translate(CONTENT, 'report.unknown', lang), y);
   return y;
 }
 
@@ -796,7 +798,7 @@ async function generateClientPDF(
   if (v) {
     y = drawDataRow(doc,
       translate(CONTENT, 'pdf.label.watertight', lang),
-      v.isWatertight ? (lang === "ja" ? "〇" : "Yes") : (lang === "ja" ? "×" : "No"),
+      v.isWatertight ? translate(CONTENT, 'pdf.value.yes', lang) : translate(CONTENT, 'pdf.value.no', lang),
       y,
       !v.isWatertight
     );
@@ -855,7 +857,7 @@ async function generateClientPDF(
   }
 
   // ── Circularity (LOOP) ──
-  y = drawLoopSection(doc, analysis, y);
+  y = drawLoopSection(doc, analysis, lang, y);
   y += 4;
 
   // ── Next step ──
@@ -965,7 +967,7 @@ async function generateDesignerPDF(
   // ── Section: KEY METRICS ──
   y += 4;
   const wtStatus = metrics != null ? deriveWtStatus(metrics.thinWallRatio ?? 0, metrics.p5WallThicknessMm) : 'good';
-  y = drawSectionHeader(doc, "KEY METRICS", y);
+  y = drawSectionHeader(doc, translate(CONTENT, 'report.keyMetrics', lang), y);
 
   if (metrics?.minWallThicknessMm != null) {
     y = drawDataRow(doc,
@@ -1014,7 +1016,7 @@ async function generateDesignerPDF(
   if (v) {
     y = drawDataRow(doc,
       translate(CONTENT, 'pdf.label.watertight', lang),
-      v.isWatertight ? (lang === "ja" ? "〇" : "Yes") : (lang === "ja" ? "×" : "No"),
+      v.isWatertight ? translate(CONTENT, 'pdf.value.yes', lang) : translate(CONTENT, 'pdf.value.no', lang),
       y,
       !v.isWatertight
     );
@@ -1022,7 +1024,7 @@ async function generateDesignerPDF(
   if (t) {
     y = drawDataRow(doc,
       translate(CONTENT, 'pdf.label.manifold', lang),
-      t.isManifold ? (lang === "ja" ? "〇" : "Yes") : (lang === "ja" ? "×" : "No"),
+      t.isManifold ? translate(CONTENT, 'pdf.value.yes', lang) : translate(CONTENT, 'pdf.value.no', lang),
       y,
       !t.isManifold
     );
@@ -1113,7 +1115,7 @@ async function generateDesignerPDF(
   }
 
   // ── Circularity (LOOP) ──
-  y = drawLoopSection(doc, analysis, y);
+  y = drawLoopSection(doc, analysis, lang, y);
   y += 4;
 
   doc.setFont(pdfFont, "italic");
@@ -1306,7 +1308,7 @@ async function generateFactoryPDF(
   }
 
   // ── Circularity (LOOP) ──
-  y = drawLoopSection(doc, analysis, y);
+  y = drawLoopSection(doc, analysis, lang, y);
   y += 4;
 
   // ── Disclaimer ──
@@ -1583,7 +1585,7 @@ export function ReportGenerator({
           disabled={shareLoading}
           className="flex-1 py-2 text-[11px] font-mono border border-border/50 text-muted-foreground hover:text-foreground hover:border-border rounded-sm transition-all disabled:opacity-50"
         >
-          {shareLoading ? '...' : shareUrl ? '✓ Link Copied' : 'Share Report'}
+          {shareLoading ? '...' : shareUrl ? translate(CONTENT, 'report.linkCopied', language) : translate(CONTENT, 'report.shareReport', language)}
         </button>
         <button
           onClick={handleCopyQuote}

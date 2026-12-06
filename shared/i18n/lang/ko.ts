@@ -1299,4 +1299,69 @@ export const KO: Record<string, string> = {
   "matPanel.select": "{name} 선택",
   "matPanel.alternatives": "대안:",
   "matPanel.filteredOut": "{count}개 재료 제외됨",
+
+  // ── ChatPanel suggested questions ──
+  "chatPanel.suggestWarp": "어디서 먼저 휘거나 실패하나요?",
+  "chatPanel.suggestMaterial": "PETG와 PLA 중 어느 것이 적합한가요?",
+  "chatPanel.suggestSupport": "서포트 재료를 줄이려면?",
+  "chatPanel.suggestLayerHeight": "최적의 레이어 높이는?",
+  "chatPanel.suggestReorient": "슬라이싱 전에 방향을 바꿔야 하나요?",
+
+  // ── OptimizeButton ──
+  "optimizeButton.generate": "최적화 STL 생성",
+  "optimizeButton.optimizing": "최적화 중...",
+  "optimizeButton.downloaded": "최적화 STL 다운로드 완료 • 삼각형 {count}개",
+
+  // ── Report UI chrome + PDF section labels ──
+  "report.shareReport": "리포트 공유",
+  "report.linkCopied": "✓ 링크 복사됨",
+  "report.keyMetrics": "핵심 지표",
+  "report.circularityLoop": "순환성(LOOP)",
+  "report.firstTimeRight": "첫 시도 성공률",
+  "report.expectedFailureCost": "예상 실패 비용",
+  "report.topRisk": "최대 리스크",
+  "report.wasteTotal": "폐기물 합계",
+  "report.wasteFate": "폐기물 처리",
+  "report.endOfLife": "수명 종료",
+  "report.unknown": "알 수 없음",
+  "report.compost": "약 {from}-{to}개월 내 퇴비화",
+  "pdf.value.yes": "예",
+  "pdf.value.no": "아니요",
+
+  // ── Sustainability card ──
+  "sustain.title": "지속가능성",
+  "sustain.waste": "폐기물",
+  "sustain.energy": "에너지",
+  "sustain.carbon": "CO₂",
+  "sustain.recyclable": "재활용",
+
+  // ── Cost card ──
+  "cost.title": "비용",
+  "cost.material": "재료",
+  "cost.machine": "장비",
+
+  // ── Agents tab metadata chips ──
+  "agentsTab.confidence": "신뢰도",
+  "agentsTab.latency": "지연",
+  "agentsTab.cost": "비용",
+
+  // ── Agent execution graph ──
+  "execGraph.geometry": "형상",
+  "execGraph.failure": "파손",
+  "execGraph.optimize": "최적화",
+  "execGraph.score": "점수",
+  "execGraph.complete": "{done}/{total} 완료",
+  "execGraph.error": "오류 발생",
+  "execGraph.ok": "이상 없음",
+  "execGraph.title": "에이전트 실행",
+  "execGraph.eventLog": "이벤트 로그",
+  "execGraph.noEvents": "아직 이벤트가 없습니다",
+  // ── 真机验收补漏：聊天照片提示与停靠窗控件 ──
+  "chat.placeholderPhotoHint": "질문하거나 실패한 출력 사진을 놓으세요",
+  "chat.uploadFailedPhoto": "출력 실패 사진 업로드",
+  "chatDock.float": "플로팅",
+  "chatDock.floatHint": "별도 창에서 열기",
+  "chatDock.collapse": "접기",
+  "verdictInconclusive": "판정 불가",
+  "chatDock.closePhoto": "닫기",
 };

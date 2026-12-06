@@ -85,15 +85,15 @@ export function ChatDock({ language, initiallyCollapsed = true }: ChatDockProps)
             onClick={openDetached}
             disabled={floatOpen}
             className="rounded-sm px-1.5 py-0.5 text-[10px] font-medium text-neutral-400 ring-1 ring-white/10 transition hover:bg-white/5 hover:text-neutral-100 disabled:opacity-40"
-            title="Open in a separate window"
+            title={tr(language, 'chatDock.floatHint', 'Open in a separate window')}
           >
-            Float
+            {tr(language, 'chatDock.float', 'Float')}
           </button>
           <button
             type="button"
             onClick={() => setCollapsed(true)}
             className="rounded-sm px-1.5 py-0.5 text-[10px] font-medium text-neutral-400 ring-1 ring-white/10 transition hover:bg-white/5 hover:text-neutral-100"
-            title="Collapse"
+            title={tr(language, 'chatDock.collapse', 'Collapse')}
           >
             —
           </button>
@@ -116,7 +116,7 @@ export function ChatDock({ language, initiallyCollapsed = true }: ChatDockProps)
                 role="tab"
                 aria-selected={view === 'photo'}
                 aria-label={photoLabel}
-                title={view === 'photo' ? `${photoLabel} · close` : photoLabel}
+                title={view === 'photo' ? `${photoLabel} · ${tr(language, 'chatDock.closePhoto', 'close')}` : photoLabel}
                 onClick={() => setView(view === 'photo' ? 'chat' : 'photo')}
                 className={`flex items-center gap-1.5 rounded-sm border px-2 py-1 text-[11px] font-medium transition-colors ${
                   view === 'photo'
