@@ -272,6 +272,7 @@ export function runAnalysisPipeline(
         material: mat,
         technology: options.materialFamily ?? mat.technology,
         contaminated: !!options.secondaryMaterial || !!options.fiberReinforced,
+        language: lang,
       }), 'Circularity: first-time-right score, support-stream fate, geometry-adjusted end-of-life.');
     } catch (e) {
       return failResult('loop', e, EMPTY_LOOP);

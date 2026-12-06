@@ -98,7 +98,7 @@ export function LoopTab({ unifiedAnalysis, material, language, onNavigate }: Pro
     const rows = Object.values(MATERIALS)
       .filter((m) => m.eol)
       .map((m) => {
-        const { fate } = resolveWasteFate(m.eol, m.technology, false);
+        const { fate } = resolveWasteFate(m.eol, m.technology, false, language);
         return {
           name: m.name,
           current: m.name === material.name,

@@ -17,6 +17,7 @@
 
 import type { UnifiedAnalysis } from './types';
 import type { Material } from '@shared/domain/material';
+import { CONTENT, translate, type ContentLang } from '@shared/i18n/content';
 
 /** Representative build volume (mm) per technology. Concrete is single-piece construction. */
 const BUILD_VOLUME_MM: Record<string, [number, number, number] | null> = {
@@ -49,7 +50,11 @@ export interface ProductionSuitability {
   note: string;
 }
 
-export function productionFromUnified(unified: UnifiedAnalysis, material: Material): ProductionSuitability | null {
+export function productionFromUnified(
+  unified: UnifiedAnalysis,
+  material: Material,
+  language: ContentLang = 'en',
+): ProductionSuitability | null {
   const m = unified.metrics?.result;
   const pt = unified.printTime?.result;
   // Batch maths consume the volume directly — refuse on an open shell.
@@ -86,8 +91,13 @@ export function productionFromUnified(unified: UnifiedAnalysis, material: Materi
   const verdict: ProductionSuitability['verdict'] = score >= 70 ? 'production' : score >= 40 ? 'small-batch' : 'prototype';
 
   const note = build === null
-    ? 'Single-piece construction process — batch production does not apply.'
-    : `${material.technology.toUpperCase()}: ~${partsPerBatch} parts per build, ~$${perPartCostUsd.toFixed(2)}/part — ${verdict}.`;
+    ? translate(CONTENT, 'production.note.singlePiece', language)
+    : translate(CONTENT, 'production.note.batch', language, {
+        technology: material.technology.toUpperCase(),
+        parts: partsPerBatch,
+        cost: perPartCostUsd.toFixed(2),
+        verdict: translate(CONTENT, `production.verdict.${verdict}`, language),
+      });
 
   return { score, partsPerBatch, perPartCostUsd, verdict, note };
 }
