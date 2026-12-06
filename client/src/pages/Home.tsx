@@ -56,6 +56,7 @@ import { CONTENT, translate, SUPPORTED_LANGUAGES, LANGUAGE_NAMES } from '@shared
 import { getActiveProvider, hasAnyKey } from '@/lib/apiKeys';
 import { isWallConfidenceTrusted } from '@/lib/lowConfidence';
 import { Language, getTranslation } from '@/lib/i18n';
+import { useAgentRunSlots } from '@/hooks/useAgentRunSlots';
 
 /** Date locale per UI language so the recent-projects card follows the language selector. */
 const DATE_LOCALES: Record<Language, string> = {
@@ -146,20 +147,7 @@ const CausalityPanel = lazy(() => import('@/components/causality/CausalityPanel'
 const PatternMemoryPanel = lazy(() => import('@/components/causality/PatternMemoryPanel').then(m => ({ default: m.PatternMemoryPanel })));
 const GeometrySuggestionPanel = lazy(() => import('@/components/causality/GeometrySuggestionPanel').then(m => ({ default: m.GeometrySuggestionPanel })));
 
-/**
- * One agent run plus how it was produced.
- * `llm: false` marks a purely deterministic rule-engine run (no vision / no
- * Jev consensus calls). It is what allows a language switch to be answered
- * locally and for free, instead of re-spending tokens or showing prose from the
- * previous language.
- */
-export interface AgentRunSlot {
-  summary: any;
-  llm: boolean;
-}
-
-/** Stable empty list so `deepSteps` keeps a constant identity between renders. */
-const EMPTY_DEEP_STEPS: Array<{ index: number; label: string; raw: string }> = [];
+export type { AgentRunSlot } from '@/hooks/useAgentRunSlots';
 
 export interface OrientationAcceptDeps {
   commitModel: (model: UploadedModel) => void;
@@ -463,52 +451,18 @@ export default function Home() {
   const [activeFileName, setActiveFileName] = useState<string | null>(null);
   const [quickReport, setQuickReport] = useState('');
   // ── Language-scoped agent output ─────────────────────────────────────────
-  // Every agent result carries prose that belongs to ONE language: the rule
-  // engine composes its sentences from the language it was called with, and the
-  // LLM paths bake the language into the prompt (`Please respond in …`) and keep
-  // the raw answer verbatim. A single shared state therefore rendered the
-  // generation language forever after a language switch. Results are now stored
-  // in per-language slots; only the current language's slot is ever rendered.
-  const [agentRunSlots, setAgentRunSlots] = useState<Partial<Record<Language, AgentRunSlot>>>({});
-  const [deepAgentRunSlots, setDeepAgentRunSlots] = useState<Partial<Record<Language, any>>>({});
-  const [deepStepsSlots, setDeepStepsSlots] = useState<
-    Partial<Record<Language, Array<{ index: number; label: string; raw: string }>>>
-  >({});
-  const [expertReviewSlots, setExpertReviewSlots] = useState<Partial<Record<Language, any>>>({});
-  const [agentLoading, setAgentLoading] = useState(false);
-  const [deepAnalysisLoading, setDeepAnalysisLoading] = useState(false);
-  // Which language the in-flight deep run belongs to. The spinner belongs to
-  // that language's card only — switching away must not show "running" for a
-  // language that has no run.
-  const [deepRunningLang, setDeepRunningLang] = useState<Language | null>(null);
-  const [deepError, setDeepError] = useState<string | null>(null);
-  // Languages whose rule-engine summary is being rebuilt locally after a
-  // language switch (deterministic, zero model calls). Suppresses the
-  // "no result in this language yet" placeholder flash.
-  const [agentSlotPending, setAgentSlotPending] = useState<Partial<Record<Language, boolean>>>({});
-  // The language a call was started in can differ from the current one by the
-  // time it resolves; async writers compare against this to avoid cross-slot
-  // contamination.
-  const languageRef = useRef<Language>(language);
-  languageRef.current = language;
-
-  const agentRunSlot = agentRunSlots[language];
-  const agentRun = agentRunSlot?.summary ?? null;
-  const deepAgentRun = deepAgentRunSlots[language] ?? null;
-  const deepSteps = deepStepsSlots[language] ?? EMPTY_DEEP_STEPS;
-  const expertReview = expertReviewSlots[language] ?? null;
-
-  // "We have this result, just not in the language you are reading now." Used
-  // to explain an empty slot instead of silently showing nothing (or, worse,
-  // the other language's prose).
-  const hasForeignAgentRun = useMemo(
-    () => (Object.keys(agentRunSlots) as Language[]).some((l) => l !== language && !!agentRunSlots[l]?.summary),
-    [agentRunSlots, language],
-  );
-  const hasForeignDeepRun = useMemo(
-    () => (Object.keys(deepAgentRunSlots) as Language[]).some((l) => l !== language && !!deepAgentRunSlots[l]),
-    [deepAgentRunSlots, language],
-  );
+  // Slot state, loaders and the stale-write guard live in useAgentRunSlots so
+  // the language-switch contract can be tested without mounting this page.
+  const {
+    agentRunSlots, setAgentRunSlots, agentRun, hasForeignAgentRun,
+    agentSlotPending, setAgentSlotPending, agentLoading, setAgentLoading,
+    deepAgentRunSlots, setDeepAgentRunSlots, deepAgentRun,
+    deepStepsSlots, setDeepStepsSlots, deepSteps, hasForeignDeepRun,
+    deepAnalysisLoading, setDeepAnalysisLoading,
+    deepRunningLang, setDeepRunningLang, deepError, setDeepError,
+    expertReviewSlots, setExpertReviewSlots, expertReview,
+    languageRef, beginRuleRecompute, isStaleRuleRecompute,
+  } = useAgentRunSlots(language);
   const [showHeatmap, setShowHeatmap] = useState(false);
   const [showGhosts, setShowGhosts] = useState(false);
   const [showRisks, setShowRisks] = useState(false);
@@ -1233,11 +1187,10 @@ export default function Home() {
   // free to run again, so when the selected language has no slot yet we compute
   // it locally and fill that slot. Zero model calls: `llm: false` skips vision
   // and the Jev early-triage/consensus passes.
-  const ruleRecomputeSeq = useRef(0);
   useEffect(() => {
     if (!uploadedModel || !orchestratorRef.current) return;
     if (agentRunSlots[language]) return;
-    const seq = ++ruleRecomputeSeq.current;
+    const seq = beginRuleRecompute();
     setAgentSlotPending((prev) => ({ ...prev, [language]: true }));
     void (async () => {
       try {
@@ -1250,12 +1203,12 @@ export default function Home() {
           material,
           { llm: false },
         );
-        if (seq !== ruleRecomputeSeq.current) return;
+        if (isStaleRuleRecompute(seq)) return;
         setAgentRunSlots((prev) => (prev[language] ? prev : { ...prev, [language]: { summary, llm: false } }));
       } catch (err) {
         console.error('[3DP] Rule re-analysis failed on language switch:', err);
       } finally {
-        if (seq === ruleRecomputeSeq.current) {
+        if (!isStaleRuleRecompute(seq)) {
           setAgentSlotPending((prev) => ({ ...prev, [language]: false }));
         }
       }
