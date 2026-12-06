@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { UploadedModel } from '@/components/STLUploadHandler';
 import { type Material } from '@shared/domain/material';
+import type { ContentLang } from '@shared/i18n/content';
 import { type AgentId } from '@shared/domain/agent';
 import { generateQuickReport } from '@/lib/ruleEngine';
 import { unifiedToModelData } from '@/lib/unifiedToModelData';
@@ -8,7 +9,7 @@ import { unifiedToModelData } from '@/lib/unifiedToModelData';
 const DEEP_STEP_AGENTS: AgentId[] = ['geometry_analyst', 'failure_predictor', 'optimization_advisor', 'printability_scorer'];
 
 interface UseAnalysisProps {
-  language: string;
+  language: ContentLang;
   material: Material;
 }
 
@@ -92,7 +93,7 @@ export function useAnalysis({ language, material }: UseAnalysisProps) {
         const agentId = DEEP_STEP_AGENTS[index];
         setDeepSteps(prev => [...prev, {
           index,
-          label: agentId ? getAgentLabelLazy(agentId, language as 'en' | 'ja' | 'zh') : 'Deep Analysis',
+          label: agentId ? getAgentLabelLazy(agentId, language) : 'Deep Analysis',
           raw: step.raw,
         }]);
       }, mat, (trace: any) => {
