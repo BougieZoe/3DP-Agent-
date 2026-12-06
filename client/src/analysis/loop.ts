@@ -6,10 +6,11 @@
 // Fully RULE-BASED and deterministic: same geometry + material → same numbers
 // every run. Scores never come from an LLM (pre-print judgments affect real
 // material and money; see the causalityEngine ADR for why determinism wins).
-// Explanations are plain English literals like the eco module (i18n later).
+// Explanations are localized via shared/i18n catalog keys (default 'en').
 
 import type { SupportDifficulty } from './types';
 import type { Material, MaterialEol, MaterialTechnology } from '@shared/domain/material';
+import { CONTENT, translate, type ContentLang } from '@shared/i18n/content';
 
 /** Where the support/waste stream can go. Ordered best → worst. */
 export type WasteFate = 'fgf-direct' | 'recyclable' | 'compostable' | 'landfill';
@@ -83,23 +84,25 @@ export function resolveWasteFate(
   eol: MaterialEol | undefined,
   technology: MaterialTechnology,
   contaminated: boolean,
+  language: ContentLang = 'en',
 ): { fate: WasteFate; fateReason: string } {
+  const reason = (key: string) => translate(CONTENT, key, language);
   if (contaminated) {
-    return { fate: 'landfill', fateReason: 'Multi-material stream cannot re-enter a single-material loop.' };
+    return { fate: 'landfill', fateReason: reason('loop.fate.contaminated') };
   }
   if (!eol) {
-    return { fate: 'landfill', fateReason: 'No end-of-life data for this material — assume landfill until verified.' };
+    return { fate: 'landfill', fateReason: reason('loop.fate.noEol') };
   }
   if (eol.fgfDirectReuse && technology === 'fgf') {
-    return { fate: 'fgf-direct', fateReason: 'Single-material pellet stream: shredded scrap feeds straight back, no repelletizing.' };
+    return { fate: 'fgf-direct', fateReason: reason('loop.fate.fgfDirect') };
   }
   if (eol.recyclable) {
-    return { fate: 'recyclable', fateReason: 'Mechanically recyclable — collect scrap for regrind.' };
+    return { fate: 'recyclable', fateReason: reason('loop.fate.recyclable') };
   }
   if (eol.compostable) {
-    return { fate: 'compostable', fateReason: 'Industrially compostable — route scrap to compost, not landfill.' };
+    return { fate: 'compostable', fateReason: reason('loop.fate.compostable') };
   }
-  return { fate: 'landfill', fateReason: 'Not recyclable or compostable per material data — landfill.' };
+  return { fate: 'landfill', fateReason: reason('loop.fate.notRecyclable') };
 }
 
 export function computeLoopMetrics(input: {
@@ -116,12 +119,15 @@ export function computeLoopMetrics(input: {
   material: Material;
   technology: MaterialTechnology;
   contaminated: boolean;
+  /** UI language for the human-readable explanation strings. */
+  language?: ContentLang;
 }): LoopResult {
   const {
     meshVolumeMm3, surfaceAreaMm2, minWallThicknessMm, thinWallRatio,
     overhangRatio, supportDifficulty, supportGrams,
-    materialCostUsd, machineCostUsd, material, technology, contaminated,
+    materialCostUsd, machineCostUsd, material, technology, contaminated, language,
   } = input;
+  const lang: ContentLang = language ?? 'en';
 
   // ── First-time-right ──────────────────────────────────────────────────
   const supportPenalty = SUPPORT_PENALTY[supportDifficulty] ?? 0;
@@ -131,11 +137,11 @@ export function computeLoopMetrics(input: {
     Math.round(100 - supportPenalty - overhangPenalty - thinPenalty)));
 
   const drivers: Array<{ penalty: number; label: string }> = [];
-  if (supportPenalty > 0) drivers.push({ penalty: supportPenalty, label: `support difficulty: ${supportDifficulty} (−${supportPenalty})` });
-  if (overhangPenalty >= 0.5) drivers.push({ penalty: overhangPenalty, label: `overhang ${(overhangRatio * 100).toFixed(1)}% of area (−${overhangPenalty.toFixed(0)})` });
-  if (thinPenalty >= 0.5) drivers.push({ penalty: thinPenalty, label: `thin walls ${(thinWallRatio * 100).toFixed(1)}% of samples (−${thinPenalty.toFixed(0)})` });
+  if (supportPenalty > 0) drivers.push({ penalty: supportPenalty, label: translate(CONTENT, 'loop.driver.support', lang, { difficulty: supportDifficulty, penalty: supportPenalty }) });
+  if (overhangPenalty >= 0.5) drivers.push({ penalty: overhangPenalty, label: translate(CONTENT, 'loop.driver.overhang', lang, { pct: (overhangRatio * 100).toFixed(1), penalty: overhangPenalty.toFixed(0) }) });
+  if (thinPenalty >= 0.5) drivers.push({ penalty: thinPenalty, label: translate(CONTENT, 'loop.driver.thinWalls', lang, { pct: (thinWallRatio * 100).toFixed(1), penalty: thinPenalty.toFixed(0) }) });
   drivers.sort((a, b) => b.penalty - a.penalty);
-  if (drivers.length === 0) drivers.push({ penalty: 0, label: 'No major printability risks for this geometry.' });
+  if (drivers.length === 0) drivers.push({ penalty: 0, label: translate(CONTENT, 'loop.driver.none', lang) });
 
   const expectedFailureCostUsd = Math.round((1 - score / 100) * (materialCostUsd + machineCostUsd) * 100) / 100;
 
@@ -149,7 +155,7 @@ export function computeLoopMetrics(input: {
   const wasteRatio = partKg > 0 ? totalKg / partKg : 0;
 
   const eol = material.eol;
-  const { fate, fateReason } = resolveWasteFate(eol, technology, contaminated);
+  const { fate, fateReason } = resolveWasteFate(eol, technology, contaminated, lang);
 
   // ── Natural end ───────────────────────────────────────────────────────
   // Thin walls and high surface/volume break down faster (more access for

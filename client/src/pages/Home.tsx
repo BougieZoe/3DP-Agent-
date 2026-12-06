@@ -2363,7 +2363,7 @@ export default function Home() {
     fileName={uploadedModel?.fileName ?? "model.stl"}
     language={language}
     expertReview={expertReview}
-    production={productionFromUnified(unifiedAnalysis, material)}
+    production={productionFromUnified(unifiedAnalysis, material, language)}
     materialName={materialName}
     processId={materialFamily}
     versions={versions}
