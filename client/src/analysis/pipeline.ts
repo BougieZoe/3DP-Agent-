@@ -20,10 +20,12 @@ import { estimatePrintTime } from './printTime';
 import { buildGeometryGraph } from './geometryGraph';
 import { getThresholds, type ThresholdsOverride } from './thresholds';
 import { mergeThresholdOverrides, selectTopologyProfile } from './topologyProfiles';
+import { applyPrintSettingsToThresholds } from './printSettingsThresholds';
 import { analyzeQuadFlow } from './quadFlow';
 import { type GeometryModel } from './geometryModel';
 import type { PrinterProfileId } from './types';
 import type { Material } from '@shared/domain/material';
+import type { PrintSettings } from '@shared/domain/printSettings';
 
 export interface PipelineOptions {
   printerId?: PrinterProfileId;
@@ -39,6 +41,14 @@ export interface PipelineOptions {
    * Intended for tests and calibration runs; production callers omit it.
    */
   thresholds?: ThresholdsOverride;
+  /**
+   * The user's actual print parameters (nozzle/line width/layer height/infill).
+   *
+   * The only thing the pipeline takes from it today is `lineWidthMm`: it moves
+   * the thin-wall threshold to `2 × lineWidthMm`. Omitted or null keeps the
+   * shipped flat 0.8 mm, so every existing caller and snapshot is unchanged.
+   */
+  printSettings?: PrintSettings | null;
   /**
    * Where the geometry came from (a filename or an explicit label). Only a hint:
    * the geometry itself outranks it when the two disagree.
@@ -87,8 +97,15 @@ export function runAnalysisPipeline(
     model,
     options.topologyProvenance ?? fileName,
   );
-  const thresholds = getThresholds(
-    mergeThresholdOverrides(topologyProfile.profile.thresholds, options.thresholds),
+  // Print settings are applied once, here, so every module that reads
+  // `thresholds.wallThickness.thinWallMm` (validation, metrics, report copy)
+  // sees the same number. Without the user's line width the table is returned
+  // untouched, keeping the shipped 0.8 mm behaviour and all existing snapshots.
+  const thresholds = applyPrintSettingsToThresholds(
+    getThresholds(
+      mergeThresholdOverrides(topologyProfile.profile.thresholds, options.thresholds),
+    ),
+    options.printSettings,
   );
 
   const profiling = options.enableProfiling ? ({} as Record<string, number>) : undefined;
@@ -189,7 +206,7 @@ export function runAnalysisPipeline(
   const printTime = time('printTime', () => {
     try {
       if (metrics.result.meshVolumeMm3 <= 0) return null;
-      return estimatePrintTime(metrics.result, options.printerId ?? 'bambu_x1c', options.layerHeightMm ?? 0.2, mat?.densityGPerCm3, mat?.pricePerKgUsd, lang, thresholds, options.slicer);
+      return estimatePrintTime(metrics.result, options.printerId ?? 'bambu_x1c', options.layerHeightMm ?? options.printSettings?.layerHeightMm.value ?? 0.2, mat?.densityGPerCm3, mat?.pricePerKgUsd, lang, thresholds, options.slicer);
     } catch (e) { return skippedByError('printTime', e); }
   });
 

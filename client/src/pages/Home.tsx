@@ -57,6 +57,17 @@ import { getActiveProvider, hasAnyKey } from '@/lib/apiKeys';
 import { isWallConfidenceTrusted } from '@/lib/lowConfidence';
 import { Language, getTranslation } from '@/lib/i18n';
 import { useAgentRunSlots } from '@/hooks/useAgentRunSlots';
+import { PrintSettingsPanel } from '@/components/PrintSettingsPanel';
+import {
+  EMPTY_PRINT_SETTINGS_DRAFT,
+  composePrintSettings,
+  readPrintSettingsDraft,
+  writePrintSettingsDraft,
+  type PrintSettingField,
+  type PrintSettingsDraft,
+} from '@/lib/printSettingsPrefs';
+import { applyPrintSettingsToThresholds } from '@/analysis/printSettingsThresholds';
+import { getThresholds } from '@/analysis/thresholds';
 
 /** Date locale per UI language so the recent-projects card follows the language selector. */
 const DATE_LOCALES: Record<Language, string> = {
@@ -492,6 +503,20 @@ export default function Home() {
   const materialRequestSeq = useRef(0);
   const [units, setUnits] = useState<LengthUnit>(() => readPref('units', ['mm', 'cm', 'inch'] as const, 'mm'));
   const unitRequestSeq = useRef(0);
+  // Print parameters: read once from prefs, written back on every edit. Kept
+  // next to `units` because both are "how I print", not "what I uploaded".
+  const [printSettingsDraft, setPrintSettingsDraft] = useState<PrintSettingsDraft>(() => readPrintSettingsDraft());
+  const printSettingsDraftRef = useRef<PrintSettingsDraft>(printSettingsDraft);
+  const printSettingsRequestSeq = useRef(0);
+  const [printSettingsBusy, setPrintSettingsBusy] = useState(false);
+  const printSettings = useMemo(() => composePrintSettings(printSettingsDraft), [printSettingsDraft]);
+  // The threshold actually in force. Shown in the panel so a thin-wall verdict
+  // can be traced back to the number it was judged against.
+  const printSettingsThinWallMm = useMemo(
+    () => applyPrintSettingsToThresholds(getThresholds(), printSettings).wallThickness.thinWallMm,
+    [printSettings],
+  );
+  const standardThinWallMm = getThresholds().wallThickness.thinWallMm;
   // Shared ref into the drei OrbitControls instance (has .target/.update()).
   const controlsRef = useRef<any>(null);
   const orchestratorRef = useRef<any>(null);
@@ -954,10 +979,95 @@ export default function Home() {
     setQuickReport(generateQuickReport(md, language, material));
   }, [uploadedModel, material, language, refreshMaterialRecs]);
 
+  /**
+   * Persist the draft as it is edited.
+   *
+   * Written on every change (not only on commit) so a half-filled panel survives
+   * a reload — the user who typed 0.6 and got distracted should not have to type
+   * it again.
+   */
+  const handlePrintSettingsChange = useCallback((field: PrintSettingField, value: number | null) => {
+    setPrintSettingsDraft(prev => ({ ...prev, [field]: value }));
+  }, []);
+
+  useEffect(() => {
+    printSettingsDraftRef.current = printSettingsDraft;
+    writePrintSettingsDraft(printSettingsDraft);
+  }, [printSettingsDraft]);
+
+  const handlePrintSettingsReset = useCallback(() => {
+    setPrintSettingsDraft(EMPTY_PRINT_SETTINGS_DRAFT);
+    printSettingsDraftRef.current = EMPTY_PRINT_SETTINGS_DRAFT;
+    writePrintSettingsDraft(EMPTY_PRINT_SETTINGS_DRAFT);
+  }, []);
+
+  /**
+   * Re-run the existing model under the settings now in the boxes.
+   *
+   * Fired on blur/Enter rather than per keystroke: the pipeline costs real time
+   * on a large mesh, and "0.6" is a number only once the user has finished
+   * typing it. Reads the draft through a ref so the commit sees the newest value
+   * even though the prop render has not landed yet.
+   */
+  const commitPrintSettings = useCallback(async () => {
+    if (!uploadedModel) return;
+    const settings = composePrintSettings(printSettingsDraftRef.current);
+
+    printSettingsRequestSeq.current += 1;
+    const currentSeq = printSettingsRequestSeq.current;
+
+    // Every verdict on screen was judged against the old threshold — clearing
+    // them beats showing numbers that no longer match the parameter panel.
+    setQuickReport('');
+    setAgentRunSlots({});
+    setDeepAgentRunSlots({});
+    setDeepStepsSlots({});
+    setRepairVerification(null);
+    setPrintSettingsBusy(true);
+
+    try {
+      const model = fromThreeBufferGeometry(uploadedModel.geometry);
+      const newUnified = await analyzeWithTelemetry(model, {
+        fileName: uploadedModel.fileName,
+        material,
+        materialFamily: material.technology,
+        printSettings: settings,
+      });
+      if (currentSeq !== printSettingsRequestSeq.current) return;
+
+      const updatedModel: UploadedModel = { ...uploadedModel, unifiedAnalysis: newUnified };
+      commitModel(updatedModel);
+
+      const md = unifiedToModelData(newUnified, updatedModel.fileName, material.overhangThreshold);
+      setQuickReport(generateQuickReport(md, language, material));
+    } catch (err) {
+      console.error('Print settings re-analysis failed:', err);
+      toast.error(getTranslation(language, 'printSettingsReanalyzing'));
+    } finally {
+      if (currentSeq === printSettingsRequestSeq.current) setPrintSettingsBusy(false);
+    }
+  }, [uploadedModel, material, language, commitModel]);
+
   const getModelData = (): ModelData | null => {
     if (!uploadedModel) return null;
     return unifiedToModelData(uploadedModel.unifiedAnalysis, uploadedModel.fileName, material.overhangThreshold);
   };
+
+  // Print parameters live outside the upload dropzone so they stay reachable
+  // after a model is loaded — re-checking a verdict at a different line width
+  // is the whole point of the panel.
+  const printSettingsPanel = (
+    <PrintSettingsPanel
+      draft={printSettingsDraft}
+      onChange={handlePrintSettingsChange}
+      onCommit={commitPrintSettings}
+      onReset={handlePrintSettingsReset}
+      effectiveThinWallMm={printSettingsThinWallMm}
+      standardThinWallMm={standardThinWallMm}
+      busy={printSettingsBusy}
+      language={language}
+    />
+  );
 
   // Repair & process the uploaded mesh via the shared /api/mesh/process endpoint
   // (diagnostics, best-effort watertight repair, place on plate), then re-run
@@ -1849,12 +1959,14 @@ export default function Home() {
                     onUnitsChange={handleUnitsChange}
                     materialFamily={materialFamily}
                     material={material}
+                    printSettings={printSettings}
                     autoLoadFile={resumeFile}
                     onAutoLoadConsumed={() => setResumeFile(null)}
                   />
                   {/* Decorative presentation-only touches — remove any one freely */}
                   <ScanlineSweep />
                 </div>
+                {printSettingsPanel}
               </div>
             )}
 
@@ -1886,12 +1998,15 @@ export default function Home() {
                     onUnitsChange={handleUnitsChange}
                     materialFamily={materialFamily}
                     material={material}
+                    printSettings={printSettings}
                   />
                 }
                 onOpenReport={() => setTab('report')}
                 reportLabel={`${t('report')} →`}
               />
             )}
+
+            {uploadedModel && printSettingsPanel}
 
             {/* Loaded-model switcher — only appears when more than one file is in */}
             {models.length > 1 && (

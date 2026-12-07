@@ -19,6 +19,7 @@
 
 import type { UnifiedAnalysis } from '@/analysis/types';
 import type { PipelineOptions } from '@/analysis/pipeline';
+import { printSettingsFingerprint } from '@/analysis/printSettingsThresholds';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -113,6 +114,13 @@ function canonicalizeOptions(options: PipelineOptions): string {
   if (options.fiberReinforced) relevant.fiberReinforced = options.fiberReinforced;
   if (options.fiberType) relevant.fiberType = options.fiberType;
   if (options.thresholds) relevant.thresholds = options.thresholds;
+  if (options.printSettings) {
+    // Fingerprint, not the object: `source` labels are provenance metadata, so
+    // the same numbers typed by a user and parsed from a slice file must not
+    // split the cache — but a different line width MUST, because it changes the
+    // thin-wall threshold the whole result was judged against.
+    relevant.printSettings = printSettingsFingerprint(options.printSettings);
+  }
 
   return JSON.stringify(relevant, Object.keys(relevant).sort());
 }

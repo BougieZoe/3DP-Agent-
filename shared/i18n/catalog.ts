@@ -35,6 +35,67 @@ import { applyOverlays, type OverlayTable } from './overlays';
  * table stays the authored en/ja/zh source of truth.
  */
 export const MESSAGES = {
+  // ── Print settings (thin-wall threshold provenance) ─────────────────────
+  "printSettingsHeading": {
+    en: "Print parameters",
+    ja: "印刷パラメータ",
+    zh: "打印参数",
+  },
+  "printSettingsCaption": {
+    en: "Optional. Leave empty and thin walls are judged against the standard {mm} mm.",
+    ja: "任意。空欄のままなら、薄壁は標準の {mm} mm で判定されます。",
+    zh: "可选。留空则按标准 {mm} mm 判定薄壁。",
+  },
+  "printSettingsNozzle": {
+    en: "Nozzle Ø",
+    ja: "ノズル径",
+    zh: "喷嘴直径",
+  },
+  "printSettingsLineWidth": {
+    en: "Line width",
+    ja: "線幅",
+    zh: "线宽",
+  },
+  "printSettingsLayerHeight": {
+    en: "Layer height",
+    ja: "積層ピッチ",
+    zh: "层高",
+  },
+  "printSettingsInfill": {
+    en: "Infill",
+    ja: "充填率",
+    zh: "填充率",
+  },
+  "printSettingsReset": {
+    en: "Reset",
+    ja: "リセット",
+    zh: "重置",
+  },
+  "printSettingsEffective": {
+    en: "Thin walls below {mm} mm",
+    ja: "薄壁：{mm} mm 未満",
+    zh: "薄壁：低于 {mm} mm",
+  },
+  "printSettingsDefaultNote": {
+    en: "Standard assumption ({mm} mm). Enter the line width you actually print at to judge against that instead.",
+    ja: "標準の想定値（{mm} mm）。実際に使う線幅を入力すると、そちらを基準に判定します。",
+    zh: "标准假设值（{mm} mm）。填入你实际使用的线宽后，以你的参数为准判定。",
+  },
+  "printSettingsReanalyzing": {
+    en: "Re-analysing…",
+    ja: "再解析中…",
+    zh: "重新分析中…",
+  },
+  "printSettingsErrorRange": {
+    en: "Line width must be between {min}× and {max}× the nozzle diameter.",
+    ja: "線幅はノズル径の {min} 〜 {max} 倍で入力してください。",
+    zh: "线宽需在喷嘴直径的 {min}–{max} 倍之间。",
+  },
+  "printSettingsFollowsNozzle": {
+    en: "follows nozzle",
+    ja: "ノズル径に追従",
+    zh: "随喷嘴直径",
+  },
   "thickenNotWatertight": {
     en: "The offset result was not watertight — change discarded, original kept.",
     ja: "オフセット結果が水密でないため破棄しました（元のモデルを保持）。",

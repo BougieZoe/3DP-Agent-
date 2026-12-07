@@ -18,6 +18,7 @@ import { notifyAnalysisComplete } from '@/lib/notifications';
 import { saveProject } from '@/lib/projectStore';
 import { snapshotFromAnalysis } from '@/lib/modelVersions';
 import { DEFAULT_MATERIAL, type Material } from '@shared/domain/material';
+import type { PrintSettings } from '@shared/domain/printSettings';
 import type { LengthUnit } from '@shared/domain/geometry';
 import * as THREE from 'three';
 import { ViewfinderCorners } from '@/components/decorative/ViewfinderCorners';
@@ -79,10 +80,19 @@ interface STLUploadHandlerProps {
    */
   autoLoadFile?: File | null;
   onAutoLoadConsumed?: () => void;
+  /**
+   * The user's real print parameters, when stated.
+   *
+   * Threaded into the analysis options so a fresh upload is judged against the
+   * user's own line width rather than the shipped 0.8 mm assumption, and into
+   * the cache key so switching parameters cannot return a result computed under
+   * the old ones.
+   */
+  printSettings?: PrintSettings | null;
 }
 
 
-export function STLUploadHandler({ onModelsLoaded, onError, language = 'en', units, onUnitsChange, materialFamily = 'fdm', material, compact = false, autoLoadFile = null, onAutoLoadConsumed }: STLUploadHandlerProps) {
+export function STLUploadHandler({ onModelsLoaded, onError, language = 'en', units, onUnitsChange, materialFamily = 'fdm', material, printSettings = null, compact = false, autoLoadFile = null, onAutoLoadConsumed }: STLUploadHandlerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -173,7 +183,7 @@ export function STLUploadHandler({ onModelsLoaded, onError, language = 'en', uni
         // (the old flow held two copies of every large STL in memory).
         log(`> READING ${file.name}...`);
         const arrayBuffer = await file.arrayBuffer();
-        const pipelineOptions = { fileName: file.name, materialFamily, material: material ?? DEFAULT_MATERIAL };
+        const pipelineOptions = { fileName: file.name, materialFamily, material: material ?? DEFAULT_MATERIAL, printSettings };
 
         // Hash BEFORE transferring the buffer to the worker — after the
         // transfer the buffer is detached and the hash cannot be recomputed.
@@ -344,7 +354,7 @@ export function STLUploadHandler({ onModelsLoaded, onError, language = 'en', uni
     if (timerIdRef.current !== null) { window.clearInterval(timerIdRef.current); timerIdRef.current = null; }
     setElapsedMs(Date.now() - startedAtRef.current);
     setIsLoading(false);
-  }, [onModelsLoaded, onError, t, units, materialFamily, material]);
+  }, [onModelsLoaded, onError, t, units, materialFamily, material, printSettings]);
 
   // Resume: run a stored file through the exact same pipeline as a drop.
   useEffect(() => {
