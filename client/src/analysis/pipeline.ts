@@ -549,5 +549,10 @@ export function runAnalysisPipeline(
     quadFlow,
     ...(errors.length > 0 ? { errors } : {}),
     profiling,
+    // The thresholds this run actually judged against (profile overrides plus
+    // the user's print settings). UI copy must read this instead of re-deriving
+    // the shipped defaults, otherwise a 0.8 mm line width gets reported as
+    // "judged against 0.8 mm" while the verdict used 1.6 mm.
+    effectiveThresholds: thresholds,
   };
 }

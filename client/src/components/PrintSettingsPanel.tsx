@@ -51,7 +51,6 @@ const FIELDS: Array<{
   { field: 'nozzleDiameterMm', labelKey: 'printSettingsNozzle', suffix: 'mm', step: '0.1' },
   { field: 'lineWidthMm', labelKey: 'printSettingsLineWidth', suffix: 'mm', step: '0.05' },
   { field: 'layerHeightMm', labelKey: 'printSettingsLayerHeight', suffix: 'mm', step: '0.02' },
-  { field: 'infillPercent', labelKey: 'printSettingsInfill', suffix: '%', step: '5' },
 ];
 
 function toText(draft: PrintSettingsDraft): Record<PrintSettingField, string> {

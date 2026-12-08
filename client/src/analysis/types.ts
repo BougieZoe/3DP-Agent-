@@ -404,6 +404,16 @@ export interface UnifiedAnalysis {
    * triangle data could not support a trustworthy flow reading.
    */
   quadFlow?: import('./quadFlow').QuadFlowResult | null;
+  /**
+   * The thresholds this run actually judged against — topology-profile
+   * overrides merged with the user's print settings. Every label that quotes a
+   * threshold (verdict bar, wall-thickness legend, manufacturer export) must
+   * read this value, never the shipped defaults: with a 0.8 mm line width the
+   * part is judged against 1.6 mm, and a label still saying 0.8 mm contradicts
+   * the verdict right next to it. Absent on analyses recorded before this
+   * field existed; consumers fall back to `getThresholds()`.
+   */
+  effectiveThresholds?: import('./thresholds').AnalysisThresholds;
   /** ISO timestamp of when analysis was run */
   timestamp: string;
   modelFileName: string;

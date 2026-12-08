@@ -95,7 +95,7 @@ import { ManufacturerExport } from '@/components/ManufacturerExport';
 import { PrintOutcomeCard } from '@/components/PrintOutcomeCard';
 import { ExportOutcomePrompt } from '@/components/ExportOutcomePrompt';
 import { GlassCard } from '@/components/GlassCard';
-import { AnalysisVerdictBar, deriveVerdict, VERDICT_THRESHOLDS, type VerdictMetric, type VerdictAction } from '@/components/AnalysisVerdictBar';
+import { AnalysisVerdictBar, deriveVerdict, type VerdictMetric, type VerdictAction } from '@/components/AnalysisVerdictBar';
 import { recommendManufacturing, type ManufacturingGoal, type ProcessRecommendation } from '@/lib/manufacturingRecommendation';
 import { MaterialRecommendationPanel } from '@/components/MaterialRecommendationPanel';
 import { recommendMaterials, type RecommendationResult } from '@/analysis/materialRecommendation';
@@ -1340,6 +1340,13 @@ export default function Home() {
 
   const unifiedAnalysis = uploadedModel?.unifiedAnalysis;
   const analysis = unifiedAnalysis ? unifiedToAnalysisSummary(unifiedAnalysis) : null;
+  // Single source for every label that quotes the thin-wall threshold: what the
+  // analysis actually judged against. Falls back to the value implied by the
+  // current settings when the analysis predates this field (no print settings ⇒
+  // the shipped 0.8 mm). Reading `VERDICT_THRESHOLDS` here instead is how the
+  // copy ended up saying "0.8 mm" next to a verdict that used 1.6 mm.
+  const judgedThinWallMm =
+    unifiedAnalysis?.effectiveThresholds?.wallThickness.thinWallMm ?? printSettingsThinWallMm;
   const topo = unifiedAnalysis?.topology.result;
   const valid = unifiedAnalysis?.validation.result;
   const modelData = getModelData();
@@ -1416,7 +1423,7 @@ export default function Home() {
       label: t('verdictMinWall'),
       value: metricsUnavailable ? '—' : analysis.wallThickness.minThickness != null ? toUnit(analysis.wallThickness.minThickness).toFixed(3) : '—',
       unit: metricsUnavailable ? undefined : unitSuffix,
-      against: metricsUnavailable ? t('verdictModuleUnavailable') : t('verdictAgainstWall').replace('{v}', String(VERDICT_THRESHOLDS.thinWallMm)),
+      against: metricsUnavailable ? t('verdictModuleUnavailable') : t('verdictAgainstWall').replace('{v}', String(judgedThinWallMm)),
       status: metricsUnavailable ? 'unknown' : analysis.wallThickness.status,
       active: showWallThickness,
       onActivate: () => { setTab('geometry'); setShowWallThickness(v => !v); },
@@ -1486,7 +1493,7 @@ export default function Home() {
       out.push({
         text: `${t('verdictActionThinWall')
           .replace('{p}', String(pct))
-          .replace('{v}', String(VERDICT_THRESHOLDS.thinWallMm))
+          .replace('{v}', String(judgedThinWallMm))
           .replace('{min}', minMm != null ? toUnit(minMm).toFixed(3) : '—')} · ${t('verdictThickenNow')}`,
         active: repairing,
         onActivate: () => { setTab('geometry'); void handleAutoThicken(); },
@@ -1833,6 +1840,7 @@ export default function Home() {
                 thicknessMap={unifiedAnalysis?.metrics.result?.wallThicknessMap ?? null}
                 visible
                 opacity={overlayOpacity}
+                minThickness={judgedThinWallMm}
               />
             )}
             {(selectedEventPositions.length > 0 || selectedPatternPositions.length > 0 || selectedSuggestionPositions.length > 0) && (
@@ -2199,14 +2207,14 @@ export default function Home() {
                     <Suspense fallback={null}>
                       <WallThicknessHistogram
                         samples={unifiedAnalysis?.metrics.result?.wallThicknessSamples ?? []}
-                        thinWallThresholdMm={0.8}
+                        thinWallThresholdMm={judgedThinWallMm}
                         labels={{
                           title: t('wallHistTitle'),
                           noData: t('wallHistNoData'),
                           sparse: t('wallHistSparse'),
                           samples: t('wallHistSamples'),
                           range: t('wallHistRange'),
-                          legendThin: t('wallHistLegendThin', { threshold: 0.8 }),
+                          legendThin: t('wallHistLegendThin', { threshold: judgedThinWallMm }),
                         }}
                       />
                     </Suspense>

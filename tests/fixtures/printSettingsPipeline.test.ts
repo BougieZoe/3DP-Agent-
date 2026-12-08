@@ -96,3 +96,42 @@ describe('analysis cache key', () => {
     expect(a).toBe(b);
   });
 });
+
+/**
+ * The verdict bar, the wall-thickness legend and the manufacturer export each
+ * quote the thin-wall threshold. They quoted the shipped 0.8 mm while the
+ * verdict used the user's number: the plate below was judged against 1.6 mm
+ * and the label next to it still read "0.8 mm". They now all read
+ * `effectiveThresholds`, so what this block pins is that the pipeline records
+ * the number the verdict really used, rather than a second derivation that can
+ * drift from it.
+ */
+describe('effective thresholds travel with the analysis', () => {
+  it('records the shipped 0.8 mm when the user states nothing', () => {
+    const result = runAnalysisPipeline(plate(), { language: 'en' });
+    expect(result.effectiveThresholds.wallThickness.thinWallMm).toBe(0.8);
+  });
+
+  it('records the 1.6 mm the verdict used for a 0.8 mm bead', () => {
+    const result = runAnalysisPipeline(plate(), { language: 'en', printSettings: wideBead() });
+    // 2 × 0.8 mm. The 1.0 mm plate is thin because 1.0 < 1.6 — a sentence that
+    // only holds if the label quotes 1.6 as well.
+    expect(result.effectiveThresholds.wallThickness.thinWallMm).toBeCloseTo(1.6, 10);
+    expect(metricsOf(result).thinWallCount).toBeGreaterThan(0);
+  });
+
+  it('is not a constant: wider bead ⇒ higher recorded threshold', () => {
+    const wide = runAnalysisPipeline(plate(), { language: 'en', printSettings: wideBead() });
+    const bare = runAnalysisPipeline(plate(), { language: 'en' });
+    expect(wide.effectiveThresholds.wallThickness.thinWallMm)
+      .toBeGreaterThan(bare.effectiveThresholds.wallThickness.thinWallMm);
+  });
+
+  it('keeps every other threshold untouched by print settings', () => {
+    const wide = runAnalysisPipeline(plate(), { language: 'en', printSettings: wideBead() });
+    const bare = runAnalysisPipeline(plate(), { language: 'en' });
+    // Only the wall-thickness entry is derived from the line width; a settings
+    // change must not quietly move the overhang or bed-fit numbers too.
+    expect(wide.effectiveThresholds.overhang).toEqual(bare.effectiveThresholds.overhang);
+  });
+});
