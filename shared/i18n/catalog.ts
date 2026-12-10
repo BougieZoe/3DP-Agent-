@@ -8443,6 +8443,21 @@ export const MESSAGES = {
     ja: "閉じる",
     zh: "关闭",
   },
+  "chatDock.askPlaceholder": {
+    en: "Ask or speak a command…",
+    ja: "質問するか、コマンドを話してください…",
+    zh: "输入或说出指令…",
+  },
+  "chatDock.voiceUnavailable": {
+    en: "Load a model to use chat commands.",
+    ja: "モデルを読み込むとチャットコマンドを使えます。",
+    zh: "加载模型后即可使用聊天指令。",
+  },
+  "chatDock.dragHint": {
+    en: "Drag to move · click to expand",
+    ja: "ドラッグで移動・クリックで展開",
+    zh: "拖动移动 · 点击展开",
+  },
 
   "production.note.singlePiece": {
     en: "Single-piece construction process — batch production does not apply.",
