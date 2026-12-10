@@ -11,6 +11,7 @@ import { beforeEach, describe, it, expect } from 'vitest';
 import {
   EMPTY_PRINT_SETTINGS_DRAFT,
   PRINT_SETTING_FIELDS,
+  SLICED_FILE_IMPORT_FIELDS,
   applySlicedFileSettings,
   clearSlicedFileOrigin,
   composePrintSettings,
@@ -203,10 +204,10 @@ describe('sliced-file backfill', () => {
     };
   }
 
-  it('fills every blank field and records where they came from', () => {
+  it('fills every blank field it is allowed to fill', () => {
     const result = applySlicedFileSettings(parsed(), 'benchy.gcode');
 
-    expect(result.filled).toEqual([...PRINT_SETTING_FIELDS]);
+    expect(result.filled).toEqual([...SLICED_FILE_IMPORT_FIELDS]);
     expect(result.keptManual).toEqual([]);
     expect(result.fileName).toBe('benchy.gcode');
 
@@ -214,12 +215,46 @@ describe('sliced-file backfill', () => {
     expect(draft.nozzleDiameterMm).toBe(0.6);
     expect(draft.lineWidthMm).toBe(0.62);
     expect(draft.layerHeightMm).toBe(0.28);
-    expect(draft.infillPercent).toBe(25);
+    // The slicer reported 25%, but no field in the panel shows it: filling it
+    // would be a number the user can neither read nor clear.
+    expect(draft.infillPercent).toBeNull();
 
     const origin = readSlicedFileOrigin();
     expect(origin?.fileName).toBe('benchy.gcode');
     expect(origin?.format).toBe('gcode');
-    expect(origin?.fields).toEqual([...PRINT_SETTING_FIELDS]);
+    expect(origin?.fields).toEqual([...SLICED_FILE_IMPORT_FIELDS]);
+  });
+
+  it('leaves infillPercent alone even when the slicer reported one', () => {
+    writePrintSettingsDraft(draftOf({ infillPercent: 15 }));
+
+    const result = applySlicedFileSettings(parsed({ infillPercent: 25 }), 'benchy.gcode');
+
+    expect(result.filled).not.toContain('infillPercent');
+    expect(result.keptManual).not.toContain('infillPercent');
+    // Not "kept because the user typed it" — simply never in play.
+    expect(readPrintSettingsDraft().infillPercent).toBe(15);
+    expect(readPrintSettingsOrigins().infillPercent).toBe('manual');
+    expect(readSlicedFileOrigin()?.fields).not.toContain('infillPercent');
+  });
+
+  it('counts only the fields the panel can show', () => {
+    // The UI renders "filled {n} field(s)"; n has to match the boxes on screen,
+    // including when the draft started empty and infill had no value at all.
+    const result = applySlicedFileSettings(parsed(), 'benchy.gcode');
+
+    expect(result.filled).toHaveLength(3);
+    expect(readPrintSettingsDraft().infillPercent).toBeNull();
+  });
+
+  it('launders sliced-file provenance an older build left on infillPercent', () => {
+    const store = installLocalStorage();
+    store.set('print.origin.infillPercent', 'sliced-file');
+    store.set('print.sliced.infillPercent', '25');
+    writePrintSettingsDraft(draftOf({ infillPercent: 25 }));
+
+    expect(readPrintSettingsOrigins().infillPercent).toBe('manual');
+    expect(readSlicedFileOrigin()).toBeNull();
   });
 
   it('never overwrites a field the user typed', () => {

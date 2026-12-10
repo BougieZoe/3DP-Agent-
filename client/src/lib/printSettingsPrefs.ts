@@ -47,6 +47,24 @@ export const PRINT_SETTING_FIELDS = [
 
 export type PrintSettingField = (typeof PRINT_SETTING_FIELDS)[number];
 
+/**
+ * The subset of fields a sliced file is allowed to supply.
+ *
+ * `infillPercent` deliberately stays in {@link PRINT_SETTING_FIELDS} — it belongs
+ * to the domain model and to already-persisted prefs — but Step 2 took its input
+ * box off the panel and nothing downstream consumes it. An import that filled it
+ * would write a number the user can neither see nor clear, that changes no
+ * verdict, and that still inflated "filled 4 field(s)" into a count of things
+ * that do not exist on screen. So the import path walks this subset instead.
+ */
+export const SLICED_FILE_IMPORT_FIELDS = [
+  'nozzleDiameterMm',
+  'lineWidthMm',
+  'layerHeightMm',
+] as const;
+
+export type SlicedFileImportField = (typeof SLICED_FILE_IMPORT_FIELDS)[number];
+
 /** Raw UI state: `null` = field left empty by the user. */
 export type PrintSettingsDraft = Record<PrintSettingField, number | null>;
 
@@ -133,13 +151,18 @@ function deriveOrigins(
   imported: Partial<Record<PrintSettingField, number>>,
 ): PrintSettingsOrigins {
   const out = {} as PrintSettingsOrigins;
-  for (const field of PRINT_SETTING_FIELDS) {
+  // Only importable fields can ever be `sliced-file`; everything else is
+  // hand-owned by definition, so `infillPercent` is pinned to `manual` here
+  // rather than re-derived. That also launders any `sliced-file` provenance left
+  // in storage by an older build that still imported it.
+  for (const field of SLICED_FILE_IMPORT_FIELDS) {
     const value = draft[field];
     const fromFile = imported[field];
     const stillTheFileValue =
       declared[field] === 'sliced-file' && value !== null && fromFile !== undefined && value === fromFile;
     out[field] = stillTheFileValue ? 'sliced-file' : 'manual';
   }
+  out.infillPercent = 'manual';
   return out;
 }
 
@@ -303,14 +326,20 @@ export interface SlicedFileMergeResult {
   fileName: string | null;
 }
 
+/**
+ * What the parser found, narrowed to {@link SLICED_FILE_IMPORT_FIELDS}.
+ *
+ * The parser still reports `infillPercent` (a slicer writes it, and the domain
+ * model keeps it), but dropping it here is what keeps it out of the draft, out
+ * of `filled`, and out of the on-screen count.
+ */
 function slicedFileValues(
   parsed: SlicedFilePrintSettings,
-): Partial<Record<PrintSettingField, number>> {
-  const out: Partial<Record<PrintSettingField, number>> = {};
+): Partial<Record<SlicedFileImportField, number>> {
+  const out: Partial<Record<SlicedFileImportField, number>> = {};
   if (parsed.nozzleDiameterMm !== undefined) out.nozzleDiameterMm = parsed.nozzleDiameterMm;
   if (parsed.lineWidthMm !== undefined) out.lineWidthMm = parsed.lineWidthMm;
   if (parsed.layerHeightMM !== undefined) out.layerHeightMm = parsed.layerHeightMM;
-  if (parsed.infillPercent !== undefined) out.infillPercent = parsed.infillPercent;
   return out;
 }
 
@@ -339,7 +368,9 @@ export function mergeSlicedFileSettings(
   const keptManual: PrintSettingField[] = [];
 
   const values = parsed ? slicedFileValues(parsed) : {};
-  for (const field of PRINT_SETTING_FIELDS) {
+  // Only the fields the panel actually shows: the merge must not invent values
+  // the user cannot see, review, or clear.
+  for (const field of SLICED_FILE_IMPORT_FIELDS) {
     const value = values[field];
     if (value === undefined) continue;
 
@@ -384,13 +415,15 @@ export function applySlicedFileSettings(
   // from the numbers it just stored, so writing them in this order leaves the
   // two consistent instead of momentarily contradicting each other.
   writePrintSettingsDraft(result.draft);
-  for (const field of PRINT_SETTING_FIELDS) {
+  for (const field of SLICED_FILE_IMPORT_FIELDS) {
     const fromFile = result.origins[field] === 'sliced-file';
     writePref(ORIGIN_PREF_KEYS[field], result.origins[field]);
     writeNumberPref(IMPORTED_PREF_KEYS[field], fromFile ? result.draft[field] : null);
   }
 
-  const anyFromFile = PRINT_SETTING_FIELDS.some(field => result.origins[field] === 'sliced-file');
+  const anyFromFile = SLICED_FILE_IMPORT_FIELDS.some(
+    field => result.origins[field] === 'sliced-file',
+  );
   if (anyFromFile) {
     // Keep the earlier name when this import contributed nothing new: the fields
     // still on screen were read from that file, and the label must say so.

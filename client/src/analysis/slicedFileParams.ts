@@ -437,11 +437,27 @@ function parseGcodeHeader(buf: ArrayBuffer): SlicedFilePrintSettings | null {
 
 // ─── 3MF ───────────────────────────────────────────────────────────────────────
 
+/**
+ * Whether this runtime can open a `.3mf` at all.
+ *
+ * Slicer projects are ZIP packages and extraction shells out to the system
+ * `unzip` through Node builtins, which a browser bundle does not have. The UI
+ * asks this *before* blaming the file, so a web build can say "use .gcode"
+ * instead of showing the generic "could not read this file".
+ */
+export function canReadThreeMF(): boolean {
+  // Probed exactly like `parseThreeMF` does it: the bundler leaves `require`
+  // unbound in a web build (`typeof` on an unbound name is safe) and resolves it
+  // to Node's loader on the desktop runtime. Probing `globalThis.require`
+  // instead would say "no" under a bundler that wraps each module.
+  return typeof require === 'function';
+}
+
 function parseThreeMF(buf: ArrayBuffer): SlicedFilePrintSettings | null {
   // Slicer projects are ZIP packages; the config part lives at
   // `Metadata/<SlicerName>_config.config`. Extraction relies on Node builtins
   // (desktop runtime only), so a browser bundle degrades to `null` here.
-  if (typeof require !== 'function') return null;
+  if (!canReadThreeMF()) return null;
   let spawnSync: typeof import('node:child_process').spawnSync;
   let fsMod: typeof import('node:fs');
   let osMod: typeof import('node:os');
