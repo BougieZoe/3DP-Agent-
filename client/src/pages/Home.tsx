@@ -1062,9 +1062,10 @@ export default function Home() {
     return unifiedToModelData(uploadedModel.unifiedAnalysis, uploadedModel.fileName, material.overhangThreshold);
   };
 
-  // Print parameters live outside the upload dropzone so they stay reachable
-  // after a model is loaded — re-checking a verdict at a different line width
-  // is the whole point of the panel.
+  // Print parameters exist only alongside a model. On the empty landing page
+  // there is nothing to judge yet, and the panel read as a stray settings block
+  // sitting under the dropzone; it now appears with the verdict, where changing
+  // a line width and re-checking is the actual action.
   const printSettingsPanel = (
     <PrintSettingsPanel
       draft={printSettingsDraft}
@@ -1983,7 +1984,6 @@ export default function Home() {
                   {/* Decorative presentation-only touches — remove any one freely */}
                   <ScanlineSweep />
                 </div>
-                {printSettingsPanel}
               </div>
             )}
 
