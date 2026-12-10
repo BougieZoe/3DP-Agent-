@@ -62,6 +62,7 @@ import {
   EMPTY_PRINT_SETTINGS_DRAFT,
   composePrintSettings,
   readPrintSettingsDraft,
+  readPrintSettingsOrigins,
   writePrintSettingsDraft,
   type PrintSettingField,
   type PrintSettingsDraft,
@@ -509,7 +510,12 @@ export default function Home() {
   const printSettingsDraftRef = useRef<PrintSettingsDraft>(printSettingsDraft);
   const printSettingsRequestSeq = useRef(0);
   const [printSettingsBusy, setPrintSettingsBusy] = useState(false);
-  const printSettings = useMemo(() => composePrintSettings(printSettingsDraft), [printSettingsDraft]);
+  // Provenance rides along so a value read out of the user's own .gcode/.3mf
+  // reaches the pipeline tagged `sliced-file`, not as something they typed.
+  const printSettings = useMemo(
+    () => composePrintSettings(printSettingsDraft, readPrintSettingsOrigins()),
+    [printSettingsDraft],
+  );
   // The threshold actually in force. Shown in the panel so a thin-wall verdict
   // can be traced back to the number it was judged against.
   const printSettingsThinWallMm = useMemo(
@@ -1011,7 +1017,10 @@ export default function Home() {
    */
   const commitPrintSettings = useCallback(async () => {
     if (!uploadedModel) return;
-    const settings = composePrintSettings(printSettingsDraftRef.current);
+    const settings = composePrintSettings(
+      printSettingsDraftRef.current,
+      readPrintSettingsOrigins(),
+    );
 
     printSettingsRequestSeq.current += 1;
     const currentSeq = printSettingsRequestSeq.current;

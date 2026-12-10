@@ -108,6 +108,53 @@ export const MESSAGES = {
     ja: "スライス済みファイルから読み取りました。新しい値を入力すると上書きされます。",
     zh: "从你的切片文件读取，输入新值即覆盖。",
   },
+  // Import entry point (secondary to typing). `{file}` is the file name, `{count}`
+  // the number of fields — never the values themselves.
+  "printSettingsImportAction": {
+    en: "Import from a sliced file…",
+    ja: "スライス済みファイルから読み取る…",
+    zh: "从切片文件导入参数…",
+  },
+  "printSettingsImportHint": {
+    en: "Read nozzle, line width and layer height from a .gcode or .3mf. Values you typed are kept.",
+    ja: ".gcode または .3mf からノズル径・線幅・積層ピッチを読み取ります。入力済みの値は保持されます。",
+    zh: "从 .gcode 或 .3mf 读取喷嘴直径、线宽与层高。你已填写的值会保留。",
+  },
+  "printSettingsImportReading": {
+    en: "Reading…",
+    ja: "読み取り中…",
+    zh: "读取中…",
+  },
+  "printSettingsImportApplied": {
+    en: "{file}: filled {count} field(s).",
+    ja: "{file}：{count} 件の項目を反映しました。",
+    zh: "{file}：已填充 {count} 项。",
+  },
+  "printSettingsImportKept": {
+    en: "{count} value(s) you typed were left as entered.",
+    ja: "入力済みの {count} 件はそのまま残しました。",
+    zh: "你填写的 {count} 项保持不变。",
+  },
+  "printSettingsImportAllManual": {
+    en: "{file} was read, but every parameter it carries is one you typed — nothing changed.",
+    ja: "{file} を読み取りましたが、含まれるパラメータはすべて入力済みのため変更はありません。",
+    zh: "已读取 {file}，但其参数你都已手填，因此未做改动。",
+  },
+  "printSettingsImportEmpty": {
+    en: "{file} has no nozzle, line width or layer height to read.",
+    ja: "{file} から読み取れるノズル径・線幅・積層ピッチが見つかりません。",
+    zh: "{file} 中没有可读取的喷嘴直径、线宽或层高。",
+  },
+  "printSettingsImportFailed": {
+    en: "Could not read {file}. Expected a G-code settings header, or a PrusaSlicer/Orca .3mf.",
+    ja: "{file} を読み取れません。G-code の設定ヘッダー、または PrusaSlicer/Orca の .3mf が必要です。",
+    zh: "无法读取 {file}，需要 G-code 的参数字头，或 PrusaSlicer/Orca 的 .3mf。",
+  },
+  "printSettingsImportNeedsDesktop": {
+    en: "{file}: .3mf needs the desktop app (it reads the project with the system unzip). Export a .gcode and import that instead.",
+    ja: "{file}：.3mf はデスクトップ版が必要です（プロジェクトの展開にシステムの unzip を使います）。.gcode を書き出して読み込んでください。",
+    zh: "{file}：.3mf 需要桌面版（依赖系统 unzip 解包项目）。请改为导出 .gcode 后导入。",
+  },
   "thickenNotWatertight": {
     en: "The offset result was not watertight — change discarded, original kept.",
     ja: "オフセット結果が水密でないため破棄しました（元のモデルを保持）。",

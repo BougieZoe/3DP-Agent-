@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getTranslation, type Language, type TranslationKey } from '@/lib/i18n';
 import {
   EMPTY_PRINT_SETTINGS_DRAFT,
@@ -8,8 +8,10 @@ import {
   resolveFieldValue,
   type PrintSettingField,
   type PrintSettingsDraft,
+  type SlicedFileMergeResult,
   type SlicedFileOrigin,
 } from '@/lib/printSettingsPrefs';
+import { SlicedFileImportControl } from '@/components/SlicedFileImportControl';
 import { validatePrintSettings } from '@shared/domain/printSettings';
 
 /**
@@ -103,13 +105,50 @@ export function PrintSettingsPanel({
   // survives a re-render instead of snapping back to a parsed value.
   const [texts, setTexts] = useState(() => toText(draft));
 
+  // Bumped on every successful import. The label must refresh even when the
+  // caller's draft happened to already hold the imported numbers — then no
+  // `onChange` fires, so a draft-only dependency would leave the new file name
+  // invisible.
+  const [importEpoch, setImportEpoch] = useState(0);
+
   // Re-derived whenever the draft changes: editing a field must retire its
   // "from benchy.gcode" label in the same tick, or the panel would claim the
   // file still explains a number the user just typed over.
   const origin = useMemo(
     () => (slicedFileOrigin !== undefined ? slicedFileOrigin : readSlicedFileOrigin()),
-    [slicedFileOrigin, draft],
+    [slicedFileOrigin, draft, importEpoch],
   );
+
+  // Import hand-off runs in two passes on purpose. An import fills the boxes
+  // through `onChange`, but the caller's analysis commit reads its own ref,
+  // which only catches up in the render *after* the new draft lands. Committing
+  // straight from the file handler would therefore re-run the pipeline under
+  // the pre-import numbers and quietly report verdicts for a line width the user
+  // just replaced. Phase 1 waits for that render; phase 2 commits.
+  const [commitPhase, setCommitPhase] = useState<0 | 1 | 2>(0);
+
+  useEffect(() => {
+    if (commitPhase === 1) {
+      setCommitPhase(2);
+      return;
+    }
+    if (commitPhase === 2) {
+      setCommitPhase(0);
+      onCommit();
+    }
+  }, [commitPhase, onCommit]);
+
+  const handleImported = (result: SlicedFileMergeResult) => {
+    // Show the imported numbers as text, not just as placeholders: the user
+    // asked for these values, so they belong in the boxes as if typed.
+    setTexts(toText(result.draft));
+    for (const field of PRINT_SETTING_FIELDS) {
+      const value = result.draft[field];
+      if (draft[field] !== value) onChange(field, value);
+    }
+    setImportEpoch(epoch => epoch + 1);
+    setCommitPhase(1);
+  };
 
   const handleInput = (field: PrintSettingField, raw: string) => {
     setTexts(prev => ({ ...prev, [field]: raw }));
@@ -200,6 +239,12 @@ export function PrintSettingsPanel({
             </label>
           );
         })}
+      </div>
+
+      {/* Secondary path, kept below the boxes so it never competes with typing
+          for attention. */}
+      <div className="mt-2">
+        <SlicedFileImportControl language={language} onImported={handleImported} disabled={busy} />
       </div>
 
       <div className="mt-2 pt-2 border-t border-border/30 text-[11px] font-mono flex flex-wrap items-baseline gap-x-2">
