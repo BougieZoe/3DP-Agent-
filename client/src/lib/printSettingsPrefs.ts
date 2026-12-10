@@ -13,12 +13,29 @@
  * is still HEURISTIC (the 2× rule is empirical), but the UI can now say *which*
  * assumption produced the verdict, and results computed under different line
  * widths are never compared as if they answered the same question.
+ *
+ * Since Step 3 a value can also arrive from a real slicing artefact
+ * (.3mf/.gcode). That is why each field carries an {@link PrintSettingOrigin}:
+ * a number read out of `benchy.gcode` is still the user's machine talking, but
+ * it is not something they typed, so the UI has to label it and a re-import has
+ * to be allowed to refresh it — while a number the user typed is never
+ * overwritten by a file.
  */
 import {
   DEFAULT_PRINT_SETTINGS,
+  type PrintSettingSource,
   type PrintSettings,
+  type SourcedValue,
 } from '@shared/domain/printSettings';
-import { readNumberPref, writeNumberPref } from './prefs';
+import { buildSourcedValue, type SlicedFilePrintSettings } from '@/analysis/slicedFileParams';
+import {
+  readNumberPref,
+  readPref,
+  readTextPref,
+  removePref,
+  writeNumberPref,
+  writePref,
+} from './prefs';
 
 /** The parameter fields exposed as inputs, in display order. */
 export const PRINT_SETTING_FIELDS = [
@@ -40,6 +57,141 @@ const PREF_KEYS: Record<PrintSettingField, string> = {
   infillPercent: 'print.infillPercent',
 };
 
+// ─── Provenance ────────────────────────────────────────────────────────────────
+
+/**
+ * Where a draft number came from, as the UI and the merge layer understand it.
+ *
+ * `manual` covers both "typed by the user" and "nothing stated yet"; the
+ * distinction only matters for values that actually exist, and a `null` field is
+ * never attributed to a file anyway.
+ */
+export type PrintSettingOrigin = 'manual' | 'sliced-file';
+
+const PRINT_SETTING_ORIGINS: readonly PrintSettingOrigin[] = ['manual', 'sliced-file'];
+
+export type PrintSettingsOrigins = Record<PrintSettingField, PrintSettingOrigin>;
+
+/** Nothing came from a file: the shipped default for every field. */
+export const MANUAL_PRINT_SETTINGS_ORIGINS: PrintSettingsOrigins = {
+  nozzleDiameterMm: 'manual',
+  lineWidthMm: 'manual',
+  layerHeightMm: 'manual',
+  infillPercent: 'manual',
+};
+
+const ORIGIN_PREF_KEYS: Record<PrintSettingField, string> = {
+  nozzleDiameterMm: 'print.origin.nozzleDiameterMm',
+  lineWidthMm: 'print.origin.lineWidthMm',
+  layerHeightMm: 'print.origin.layerHeightMm',
+  infillPercent: 'print.origin.infillPercent',
+};
+
+/** Snapshot of the number the file supplied, per field. */
+const IMPORTED_PREF_KEYS: Record<PrintSettingField, string> = {
+  nozzleDiameterMm: 'print.sliced.nozzleDiameterMm',
+  lineWidthMm: 'print.sliced.lineWidthMm',
+  layerHeightMm: 'print.sliced.layerHeightMm',
+  infillPercent: 'print.sliced.infillPercent',
+};
+
+const SLICED_FILE_NAME_KEY = 'print.sliced.fileName';
+const SLICED_FILE_SOURCE_KEY = 'print.sliced.source';
+
+function readDeclaredOrigins(): PrintSettingsOrigins {
+  return {
+    nozzleDiameterMm: readPref(ORIGIN_PREF_KEYS.nozzleDiameterMm, PRINT_SETTING_ORIGINS, 'manual'),
+    lineWidthMm: readPref(ORIGIN_PREF_KEYS.lineWidthMm, PRINT_SETTING_ORIGINS, 'manual'),
+    layerHeightMm: readPref(ORIGIN_PREF_KEYS.layerHeightMm, PRINT_SETTING_ORIGINS, 'manual'),
+    infillPercent: readPref(ORIGIN_PREF_KEYS.infillPercent, PRINT_SETTING_ORIGINS, 'manual'),
+  };
+}
+
+function readImportedValues(): Partial<Record<PrintSettingField, number>> {
+  const out: Partial<Record<PrintSettingField, number>> = {};
+  for (const field of PRINT_SETTING_FIELDS) {
+    const value = readNumberPref(IMPORTED_PREF_KEYS[field]);
+    if (value !== null) out[field] = value;
+  }
+  return out;
+}
+
+/**
+ * Reconcile the stored provenance against the stored numbers.
+ *
+ * Why this is not just `readPref`: the panel hands edits to `onChange`, whose
+ * writer ({@link writePrintSettingsDraft}) may be called by UI code that knows
+ * nothing about provenance. Rather than depend on every caller remembering to
+ * downgrade the label, provenance is re-derived from the number itself — a
+ * stored value that no longer equals what the file provided has been edited, so
+ * it is `manual` again. Clearing a field also drops the file attribution, since
+ * an empty box is "no opinion", not "the file said nothing".
+ */
+function deriveOrigins(
+  draft: PrintSettingsDraft,
+  declared: PrintSettingsOrigins,
+  imported: Partial<Record<PrintSettingField, number>>,
+): PrintSettingsOrigins {
+  const out = {} as PrintSettingsOrigins;
+  for (const field of PRINT_SETTING_FIELDS) {
+    const value = draft[field];
+    const fromFile = imported[field];
+    const stillTheFileValue =
+      declared[field] === 'sliced-file' && value !== null && fromFile !== undefined && value === fromFile;
+    out[field] = stillTheFileValue ? 'sliced-file' : 'manual';
+  }
+  return out;
+}
+
+/** Provenance currently in force, already reconciled with the stored numbers. */
+export function readPrintSettingsOrigins(): PrintSettingsOrigins {
+  return deriveOrigins(readPrintSettingsDraft(), readDeclaredOrigins(), readImportedValues());
+}
+
+/** Persist provenance verbatim. Prefer {@link applySlicedFileSettings} over this. */
+export function writePrintSettingsOrigins(origins: PrintSettingsOrigins): void {
+  for (const field of PRINT_SETTING_FIELDS) {
+    writePref(ORIGIN_PREF_KEYS[field], origins[field]);
+  }
+}
+
+/** What a "from benchy.gcode" label needs to know. */
+export interface SlicedFileOrigin {
+  fileName: string;
+  /** Slicer artefact the values came from, when recorded. */
+  format: 'gcode' | '3mf' | null;
+  /** Fields still carrying a value the file supplied, in display order. */
+  fields: PrintSettingField[];
+}
+
+/**
+ * Which fields, if any, currently show a value read out of a sliced file.
+ * `null` when nothing qualifies — the normal state, and the one that must not
+ * render a stray label.
+ */
+export function readSlicedFileOrigin(): SlicedFileOrigin | null {
+  const origins = readPrintSettingsOrigins();
+  const fields = PRINT_SETTING_FIELDS.filter(field => origins[field] === 'sliced-file');
+  const fileName = readTextPref(SLICED_FILE_NAME_KEY);
+  if (fields.length === 0 || !fileName) return null;
+  const rawSource = readTextPref(SLICED_FILE_SOURCE_KEY);
+  return {
+    fileName,
+    format: rawSource === 'gcode' || rawSource === '3mf' ? rawSource : null,
+    fields,
+  };
+}
+
+/** Drop every trace of a sliced-file import (used by reset / re-import). */
+export function clearSlicedFileOrigin(): void {
+  for (const field of PRINT_SETTING_FIELDS) {
+    writePref(ORIGIN_PREF_KEYS[field], 'manual');
+    removePref(IMPORTED_PREF_KEYS[field]);
+  }
+  removePref(SLICED_FILE_NAME_KEY);
+  removePref(SLICED_FILE_SOURCE_KEY);
+}
+
 export const EMPTY_PRINT_SETTINGS_DRAFT: PrintSettingsDraft = {
   nozzleDiameterMm: null,
   lineWidthMm: null,
@@ -57,10 +209,22 @@ export function readPrintSettingsDraft(): PrintSettingsDraft {
   };
 }
 
-/** Persist the draft; empty fields clear their key rather than storing `0`. */
+/**
+ * Persist the draft; empty fields clear their key rather than storing `0`.
+ *
+ * Also keeps provenance honest: this is the only writer the panel's edit path
+ * reaches, so it is the right place to notice that a number has changed by hand
+ * and to downgrade its label accordingly (see {@link deriveOrigins}).
+ */
 export function writePrintSettingsDraft(draft: PrintSettingsDraft): void {
   for (const field of PRINT_SETTING_FIELDS) {
     writeNumberPref(PREF_KEYS[field], draft[field]);
+  }
+
+  const declared = readDeclaredOrigins();
+  const derived = deriveOrigins(draft, declared, readImportedValues());
+  for (const field of PRINT_SETTING_FIELDS) {
+    if (derived[field] !== declared[field]) writePref(ORIGIN_PREF_KEYS[field], derived[field]);
   }
 }
 
@@ -78,9 +242,15 @@ export function isDraftEmpty(draft: PrintSettingsDraft): boolean {
  * remove (a 1.2 mm bead prints walls that 0.8 mm calls too thin). The UI shows
  * the follow value in the line-width placeholder, so the substitution is
  * visible rather than silent.
+ *
+ * `origins` decides the `source` stamped on each value: a field fed by a sliced
+ * file stays `sliced-file` (so the verdict can say where its threshold came
+ * from) while everything else stays `user`. Omitting `origins` reproduces the
+ * pre-Step-3 behaviour — everything the user stated is `user`.
  */
 export function composePrintSettings(
   draft: PrintSettingsDraft,
+  origins: PrintSettingsOrigins = MANUAL_PRINT_SETTINGS_ORIGINS,
 ): PrintSettings | null {
   if (isDraftEmpty(draft)) return null;
 
@@ -89,16 +259,151 @@ export function composePrintSettings(
   const layerHeight = draft.layerHeightMm;
   const infill = draft.infillPercent;
 
+  const sliced = (value: number, fromFile: boolean): SourcedValue<number> =>
+    fromFile ? buildSourcedValue(value) : { value, source: 'user' satisfies PrintSettingSource };
+
   return {
     nozzleDiameterMm:
-      nozzle !== null ? { value: nozzle, source: 'user' } : DEFAULT_PRINT_SETTINGS.nozzleDiameterMm,
+      nozzle !== null
+        ? sliced(nozzle, origins.nozzleDiameterMm === 'sliced-file')
+        : DEFAULT_PRINT_SETTINGS.nozzleDiameterMm,
+    // A followed line width inherits the nozzle's provenance: it was not typed
+    // by hand either, so attributing it to the user would be a lie.
     lineWidthMm:
-      lineWidth !== null ? { value: lineWidth, source: 'user' } : DEFAULT_PRINT_SETTINGS.lineWidthMm,
+      lineWidth !== null
+        ? sliced(
+            lineWidth,
+            draft.lineWidthMm !== null
+              ? origins.lineWidthMm === 'sliced-file'
+              : origins.nozzleDiameterMm === 'sliced-file',
+          )
+        : DEFAULT_PRINT_SETTINGS.lineWidthMm,
     layerHeightMm:
-      layerHeight !== null ? { value: layerHeight, source: 'user' } : DEFAULT_PRINT_SETTINGS.layerHeightMm,
+      layerHeight !== null
+        ? sliced(layerHeight, origins.layerHeightMm === 'sliced-file')
+        : DEFAULT_PRINT_SETTINGS.layerHeightMm,
     infillPercent:
-      infill !== null ? { value: infill, source: 'user' } : DEFAULT_PRINT_SETTINGS.infillPercent,
+      infill !== null
+        ? sliced(infill, origins.infillPercent === 'sliced-file')
+        : DEFAULT_PRINT_SETTINGS.infillPercent,
   };
+}
+
+// ─── Sliced-file merge (field-level backfill) ──────────────────────────────────
+
+/** Outcome of folding a parsed file into the draft. */
+export interface SlicedFileMergeResult {
+  draft: PrintSettingsDraft;
+  origins: PrintSettingsOrigins;
+  /** Fields the file filled (or refreshed) because they carried no hand input. */
+  filled: PrintSettingField[];
+  /** Fields left alone because the user had typed them. */
+  keptManual: PrintSettingField[];
+  /** File name to label the values with, or `null` when nothing came from it. */
+  fileName: string | null;
+}
+
+function slicedFileValues(
+  parsed: SlicedFilePrintSettings,
+): Partial<Record<PrintSettingField, number>> {
+  const out: Partial<Record<PrintSettingField, number>> = {};
+  if (parsed.nozzleDiameterMm !== undefined) out.nozzleDiameterMm = parsed.nozzleDiameterMm;
+  if (parsed.lineWidthMm !== undefined) out.lineWidthMm = parsed.lineWidthMm;
+  if (parsed.layerHeightMM !== undefined) out.layerHeightMm = parsed.layerHeightMM;
+  if (parsed.infillPercent !== undefined) out.infillPercent = parsed.infillPercent;
+  return out;
+}
+
+/**
+ * Field-level merge of a parsed file into the draft. Pure — no storage access.
+ *
+ * The rule is asymmetric on purpose. A file may only fill a blank field: typing
+ * 0.6 mm and then loading an old G-code must not silently move the threshold back
+ * to 0.4 mm, because that would change a verdict the user already read. A value
+ * that itself came from a file is not hand input, so a fresh import is allowed
+ * to refresh it — otherwise re-slicing with a new nozzle could never be picked
+ * up without clearing the form by hand.
+ *
+ * A field the user has since edited is `manual` again (see
+ * {@link deriveOrigins}) and is therefore protected exactly like typed input.
+ */
+export function mergeSlicedFileSettings(
+  draft: PrintSettingsDraft,
+  origins: PrintSettingsOrigins,
+  parsed: SlicedFilePrintSettings | null,
+  fileName: string | null,
+): SlicedFileMergeResult {
+  const nextDraft: PrintSettingsDraft = { ...draft };
+  const nextOrigins: PrintSettingsOrigins = { ...origins };
+  const filled: PrintSettingField[] = [];
+  const keptManual: PrintSettingField[] = [];
+
+  const values = parsed ? slicedFileValues(parsed) : {};
+  for (const field of PRINT_SETTING_FIELDS) {
+    const value = values[field];
+    if (value === undefined) continue;
+
+    const touchedByHand = draft[field] !== null && origins[field] !== 'sliced-file';
+    if (touchedByHand) {
+      keptManual.push(field);
+      continue;
+    }
+
+    nextDraft[field] = value;
+    nextOrigins[field] = 'sliced-file';
+    filled.push(field);
+  }
+
+  const anyFromFile = PRINT_SETTING_FIELDS.some(field => nextOrigins[field] === 'sliced-file');
+  return {
+    draft: nextDraft,
+    origins: nextOrigins,
+    filled,
+    keptManual,
+    fileName: anyFromFile && fileName ? fileName : null,
+  };
+}
+
+/**
+ * Storage-level wrapper around {@link mergeSlicedFileSettings}: reads the current
+ * draft, merges, persists values *and* provenance, and reports what happened so
+ * the caller can show "filled {fields} from {file}".
+ *
+ * This is the entry point the upload layer (Step 3C) is meant to call; keeping it
+ * here means the UI never has to know which keys hold provenance.
+ */
+export function applySlicedFileSettings(
+  parsed: SlicedFilePrintSettings | null,
+  fileName: string,
+): SlicedFileMergeResult {
+  const draft = readPrintSettingsDraft();
+  const origins = readPrintSettingsOrigins();
+  const result = mergeSlicedFileSettings(draft, origins, parsed, fileName);
+
+  // Numbers first, provenance second: writePrintSettingsDraft re-derives labels
+  // from the numbers it just stored, so writing them in this order leaves the
+  // two consistent instead of momentarily contradicting each other.
+  writePrintSettingsDraft(result.draft);
+  for (const field of PRINT_SETTING_FIELDS) {
+    const fromFile = result.origins[field] === 'sliced-file';
+    writePref(ORIGIN_PREF_KEYS[field], result.origins[field]);
+    writeNumberPref(IMPORTED_PREF_KEYS[field], fromFile ? result.draft[field] : null);
+  }
+
+  const anyFromFile = PRINT_SETTING_FIELDS.some(field => result.origins[field] === 'sliced-file');
+  if (anyFromFile) {
+    // Keep the earlier name when this import contributed nothing new: the fields
+    // still on screen were read from that file, and the label must say so.
+    const name = result.fileName ?? readTextPref(SLICED_FILE_NAME_KEY);
+    if (name) writePref(SLICED_FILE_NAME_KEY, name);
+    else removePref(SLICED_FILE_NAME_KEY);
+    if (parsed) writePref(SLICED_FILE_SOURCE_KEY, parsed.source);
+    return { ...result, fileName: name ?? null };
+  }
+
+  removePref(SLICED_FILE_NAME_KEY);
+  removePref(SLICED_FILE_SOURCE_KEY);
+  return { ...result, fileName: null };
 }
 
 /**

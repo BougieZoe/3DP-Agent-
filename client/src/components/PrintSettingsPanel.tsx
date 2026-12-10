@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { getTranslation, type Language, type TranslationKey } from '@/lib/i18n';
 import {
   EMPTY_PRINT_SETTINGS_DRAFT,
   PRINT_SETTING_FIELDS,
   composePrintSettings,
+  readSlicedFileOrigin,
   resolveFieldValue,
   type PrintSettingField,
   type PrintSettingsDraft,
+  type SlicedFileOrigin,
 } from '@/lib/printSettingsPrefs';
 import { validatePrintSettings } from '@shared/domain/printSettings';
 
@@ -39,6 +41,12 @@ interface PrintSettingsPanelProps {
   standardThinWallMm: number;
   busy?: boolean;
   language: Language;
+  /**
+   * Which fields were filled from a sliced file, if the caller already knows.
+   * Omit to let the panel read the persisted provenance itself — the upload path
+   * runs outside this component, so the panel cannot be told synchronously.
+   */
+  slicedFileOrigin?: SlicedFileOrigin | null;
 }
 
 const FIELDS: Array<{
@@ -86,6 +94,7 @@ export function PrintSettingsPanel({
   standardThinWallMm,
   busy = false,
   language,
+  slicedFileOrigin,
 }: PrintSettingsPanelProps) {
   const t = (key: TranslationKey, params?: Record<string, string | number>) =>
     getTranslation(language, key, params);
@@ -93,6 +102,14 @@ export function PrintSettingsPanel({
   // Text is kept separately from the numeric draft so a half-typed "0." or "1,"
   // survives a re-render instead of snapping back to a parsed value.
   const [texts, setTexts] = useState(() => toText(draft));
+
+  // Re-derived whenever the draft changes: editing a field must retire its
+  // "from benchy.gcode" label in the same tick, or the panel would claim the
+  // file still explains a number the user just typed over.
+  const origin = useMemo(
+    () => (slicedFileOrigin !== undefined ? slicedFileOrigin : readSlicedFileOrigin()),
+    [slicedFileOrigin, draft],
+  );
 
   const handleInput = (field: PrintSettingField, raw: string) => {
     setTexts(prev => ({ ...prev, [field]: raw }));
@@ -141,6 +158,7 @@ export function PrintSettingsPanel({
         {FIELDS.map(({ field, labelKey, suffix, step }) => {
           const placeholder = resolveFieldValue(draft, field);
           const followsNozzle = field === 'lineWidthMm' && draft.lineWidthMm === null && draft.nozzleDiameterMm !== null;
+          const fromFile = origin?.fields.includes(field) ?? false;
           return (
             <label key={field} className="flex flex-col gap-0.5">
               <span className="text-[10px] font-mono text-muted-foreground/50 truncate">
@@ -169,6 +187,14 @@ export function PrintSettingsPanel({
               {followsNozzle && (
                 <span className="text-[9px] font-mono text-muted-foreground/40 truncate">
                   {t('printSettingsFollowsNozzle')}
+                </span>
+              )}
+              {fromFile && origin && (
+                <span
+                  className="text-[9px] font-mono text-muted-foreground/40 truncate"
+                  title={t('printSettingsFromFileHint')}
+                >
+                  {t('printSettingsFromFile', { file: origin.fileName })}
                 </span>
               )}
             </label>

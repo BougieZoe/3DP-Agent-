@@ -11,13 +11,18 @@ import { beforeEach, describe, it, expect } from 'vitest';
 import {
   EMPTY_PRINT_SETTINGS_DRAFT,
   PRINT_SETTING_FIELDS,
+  applySlicedFileSettings,
+  clearSlicedFileOrigin,
   composePrintSettings,
   isDraftEmpty,
   readPrintSettingsDraft,
+  readPrintSettingsOrigins,
+  readSlicedFileOrigin,
   resolveFieldValue,
   writePrintSettingsDraft,
   type PrintSettingsDraft,
 } from '@/lib/printSettingsPrefs';
+import type { SlicedFilePrintSettings } from '@/analysis/slicedFileParams';
 import { DEFAULT_PRINT_SETTINGS, validatePrintSettings } from '@shared/domain/printSettings';
 
 /** The 'node' test environment has no localStorage; the prefs layer only uses it lazily. */
@@ -172,5 +177,154 @@ describe('persistence', () => {
     });
     expect(() => writePrintSettingsDraft(draftOf({ lineWidthMm: 0.6 }))).not.toThrow();
     expect(isDraftEmpty(readPrintSettingsDraft())).toBe(true);
+  });
+});
+
+/**
+ * Step 3B: a sliced file may fill the draft, but it is not the user.
+ *
+ * The rule under test is asymmetric — a file fills blanks and refreshes values
+ * that itself supplied, and it never moves a number the user typed by hand.
+ */
+describe('sliced-file backfill', () => {
+  beforeEach(() => {
+    installLocalStorage();
+  });
+
+  function parsed(over: Partial<SlicedFilePrintSettings> = {}): SlicedFilePrintSettings {
+    return {
+      nozzleDiameterMm: 0.6,
+      lineWidthMm: 0.62,
+      layerHeightMM: 0.28,
+      infillPercent: 25,
+      source: 'gcode',
+      sourceDetail: 'parsed from Cura G-code (test)',
+      ...over,
+    };
+  }
+
+  it('fills every blank field and records where they came from', () => {
+    const result = applySlicedFileSettings(parsed(), 'benchy.gcode');
+
+    expect(result.filled).toEqual([...PRINT_SETTING_FIELDS]);
+    expect(result.keptManual).toEqual([]);
+    expect(result.fileName).toBe('benchy.gcode');
+
+    const draft = readPrintSettingsDraft();
+    expect(draft.nozzleDiameterMm).toBe(0.6);
+    expect(draft.lineWidthMm).toBe(0.62);
+    expect(draft.layerHeightMm).toBe(0.28);
+    expect(draft.infillPercent).toBe(25);
+
+    const origin = readSlicedFileOrigin();
+    expect(origin?.fileName).toBe('benchy.gcode');
+    expect(origin?.format).toBe('gcode');
+    expect(origin?.fields).toEqual([...PRINT_SETTING_FIELDS]);
+  });
+
+  it('never overwrites a field the user typed', () => {
+    writePrintSettingsDraft(draftOf({ nozzleDiameterMm: 0.4 }));
+
+    const result = applySlicedFileSettings(parsed(), 'benchy.gcode');
+
+    expect(result.keptManual).toContain('nozzleDiameterMm');
+    expect(result.filled).not.toContain('nozzleDiameterMm');
+    // The user's 0.4 mm bore stands even though the file says 0.6 mm.
+    expect(readPrintSettingsDraft().nozzleDiameterMm).toBe(0.4);
+  });
+
+  it('stamps sliced-file only on the fields the file fed', () => {
+    writePrintSettingsDraft(draftOf({ nozzleDiameterMm: 0.4 }));
+    applySlicedFileSettings(parsed(), 'benchy.gcode');
+
+    const settings = composePrintSettings(readPrintSettingsDraft(), readPrintSettingsOrigins());
+    expect(settings?.nozzleDiameterMm).toEqual({ value: 0.4, source: 'user' });
+    expect(settings?.lineWidthMm).toEqual({ value: 0.62, source: 'sliced-file' });
+    expect(settings?.layerHeightMm).toEqual({ value: 0.28, source: 'sliced-file' });
+  });
+
+  it('inherits the nozzle provenance when line width merely follows it', () => {
+    // Nozzle from the file, line width left blank -> the followed value is not
+    // hand input either, so it must not be reported as the user's choice.
+    applySlicedFileSettings(parsed({ lineWidthMm: undefined }), 'benchy.gcode');
+
+    const settings = composePrintSettings(readPrintSettingsDraft(), readPrintSettingsOrigins());
+    expect(settings?.lineWidthMm).toEqual({ value: 0.6, source: 'sliced-file' });
+  });
+
+  it('drops the label the moment the user edits that field', () => {
+    applySlicedFileSettings(parsed(), 'benchy.gcode');
+
+    const edited = { ...readPrintSettingsDraft(), lineWidthMm: 0.5 };
+    writePrintSettingsDraft(edited);
+
+    const origin = readSlicedFileOrigin();
+    expect(origin?.fields).not.toContain('lineWidthMm');
+    expect(origin?.fields).toContain('nozzleDiameterMm');
+
+    const settings = composePrintSettings(readPrintSettingsDraft(), readPrintSettingsOrigins());
+    expect(settings?.lineWidthMm).toEqual({ value: 0.5, source: 'user' });
+  });
+
+  it('keeps the panel labelled while any field still comes from a file', () => {
+    applySlicedFileSettings(parsed(), 'benchy.gcode');
+    writePrintSettingsDraft({ ...readPrintSettingsDraft(), lineWidthMm: 0.5 });
+
+    // Clearing an edited field does not resurrect file provenance for it.
+    writePrintSettingsDraft({ ...readPrintSettingsDraft(), lineWidthMm: null });
+    expect(readSlicedFileOrigin()?.fields).not.toContain('lineWidthMm');
+  });
+
+  it('keeps a hand-edited value when a second file arrives', () => {
+    applySlicedFileSettings(parsed(), 'benchy.gcode');
+    writePrintSettingsDraft({ ...readPrintSettingsDraft(), nozzleDiameterMm: 0.8 });
+
+    const result = applySlicedFileSettings(parsed({ nozzleDiameterMm: 0.6 }), 'other.gcode');
+
+    expect(result.keptManual).toContain('nozzleDiameterMm');
+    expect(readPrintSettingsDraft().nozzleDiameterMm).toBe(0.8);
+    // Other fields were refreshed from the new file, so the label moves with it.
+    expect(result.fileName).toBe('other.gcode');
+    expect(readSlicedFileOrigin()?.fileName).toBe('other.gcode');
+  });
+
+  it('refreshes a value that itself came from an earlier file', () => {
+    applySlicedFileSettings(parsed(), 'benchy.gcode');
+
+    const result = applySlicedFileSettings(parsed({ nozzleDiameterMm: 0.8 }), 'second.gcode');
+
+    expect(result.filled).toContain('nozzleDiameterMm');
+    expect(readPrintSettingsDraft().nozzleDiameterMm).toBe(0.8);
+    expect(result.fileName).toBe('second.gcode');
+  });
+
+  it('changes nothing when the file yields no parameters', () => {
+    writePrintSettingsDraft(draftOf({ nozzleDiameterMm: 0.5 }));
+
+    const result = applySlicedFileSettings(null, 'unreadable.gcode');
+
+    expect(result.filled).toEqual([]);
+    expect(readPrintSettingsDraft().nozzleDiameterMm).toBe(0.5);
+    expect(readSlicedFileOrigin()).toBeNull();
+  });
+
+  it('forgets the file on reset', () => {
+    applySlicedFileSettings(parsed(), 'benchy.gcode');
+
+    clearSlicedFileOrigin();
+    writePrintSettingsDraft(EMPTY_PRINT_SETTINGS_DRAFT);
+
+    expect(readSlicedFileOrigin()).toBeNull();
+    expect(composePrintSettings(readPrintSettingsDraft(), readPrintSettingsOrigins())).toBeNull();
+  });
+
+  it('reports no origin before any file has been seen', () => {
+    expect(readSlicedFileOrigin()).toBeNull();
+    expect(readPrintSettingsOrigins()).toEqual({
+      nozzleDiameterMm: 'manual',
+      lineWidthMm: 'manual',
+      layerHeightMm: 'manual',
+      infillPercent: 'manual',
+    });
   });
 });

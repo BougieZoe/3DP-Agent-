@@ -96,6 +96,18 @@ export const MESSAGES = {
     ja: "ノズル径に追従",
     zh: "随喷嘴直径",
   },
+  // Provenance label: the value was read out of the user's own sliced file
+  // rather than typed. `{file}` is the file name as uploaded.
+  "printSettingsFromFile": {
+    en: "from {file}",
+    ja: "{file} から",
+    zh: "来自 {file}",
+  },
+  "printSettingsFromFileHint": {
+    en: "Read from your sliced file. Typing a new value overrides it.",
+    ja: "スライス済みファイルから読み取りました。新しい値を入力すると上書きされます。",
+    zh: "从你的切片文件读取，输入新值即覆盖。",
+  },
   "thickenNotWatertight": {
     en: "The offset result was not watertight — change discarded, original kept.",
     ja: "オフセット結果が水密でないため破棄しました（元のモデルを保持）。",

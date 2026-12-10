@@ -61,3 +61,30 @@ export function writeNumberPref(key: string, value: number | null): void {
     /* storage unavailable or full — preferences simply won't persist */
   }
 }
+
+/**
+ * Free-text variant of {@link readPref}, for values that are not a closed enum
+ * (e.g. the name of the sliced file a parameter was read from).
+ *
+ * Blank, absent or unreadable all collapse to `null`, so a cleared value can
+ * never leak into the UI as an empty label.
+ */
+export function readTextPref(key: string): string | null {
+  try {
+    const raw = localStorage.getItem(PREFIX + key);
+    if (raw === null) return null;
+    const trimmed = raw.trim();
+    return trimmed === '' ? null : trimmed;
+  } catch {
+    return null;
+  }
+}
+
+/** Remove a preference entirely (used when provenance is revoked). */
+export function removePref(key: string): void {
+  try {
+    localStorage.removeItem(PREFIX + key);
+  } catch {
+    /* storage unavailable — nothing to clean up */
+  }
+}
