@@ -1,11 +1,19 @@
 /**
  * Voice Control Component
  *
- * Voice-activated control for 3D printing operations:
- * - Microphone button with waveform animation
- * - Real-time transcription display
- * - Intent confirmation cards
- * - Command history
+ * Voice + typed command input for the Chat Dock panel.
+ *
+ * This used to be a free-floating widget with its own `fixed` anchor in the
+ * bottom-right corner, which is exactly what collided with the chat launcher.
+ * It is now an in-panel composer: voice is one of two ways to issue a command,
+ * sitting next to the text field rather than on top of another button.
+ *
+ * Kept as-is: microphone lifecycle, listening state, transcripts, intent
+ * confirmation cards, result cards and command history.
+ *
+ * `context` is nullable on purpose — the dock is mounted before any model is
+ * loaded. In that state the composer stays visible (the panel must not vanish)
+ * but both inputs are disabled and explain why.
  */
 
 import { useState, useCallback, useRef, useEffect } from 'react';
@@ -16,13 +24,14 @@ import { executeIntent, type ExecutionContext, type ActionResult } from '@/lib/a
 
 interface VoiceControlProps {
   language?: string;
-  context: ExecutionContext;
+  /** Null until a model is loaded; disables the composer with an explanation. */
+  context?: ExecutionContext | null;
   onResult?: (result: ActionResult) => void;
 }
 
 export function VoiceControl({
   language = 'en',
-  context,
+  context = null,
   onResult,
 }: VoiceControlProps) {
   const [isListening, setIsListening] = useState(false);
@@ -31,18 +40,25 @@ export function VoiceControl({
   const [currentIntent, setCurrentIntent] = useState<UserIntent | null>(null);
   const [lastResult, setLastResult] = useState<ActionResult | null>(null);
   const [history, setHistory] = useState<Array<{ intent: UserIntent; result: ActionResult }>>([]);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [isHovered, setIsHovered] = useState(false);
+  const [draft, setDraft] = useState('');
   const voiceRef = useRef<VoiceController | null>(null);
-  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Load suggestions
-  useEffect(() => {
-    setSuggestions(getSupportedCommands(language));
-  }, [language]);
+  const lang = language as Language;
+  const unavailable = !context;
+  const unavailableReason = getTranslation(lang, 'chatDock.voiceUnavailable');
+  const suggestions = getSupportedCommands(language);
+
+  // Turn free text (typed or transcribed) into a confirmable intent.
+  const handleCommand = useCallback(async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const intent = await parseIntent(trimmed);
+    setCurrentIntent(intent);
+  }, []);
 
   // Start listening
   const startListening = useCallback(async () => {
+    if (!context) return;
     try {
       const controller = await createBestVoiceController({ language });
       await controller.start();
@@ -66,7 +82,7 @@ export function VoiceControl({
     } catch (err) {
       console.error('Failed to start voice:', err);
     }
-  }, [language]);
+  }, [context, language, handleCommand]);
 
   // Stop listening
   const stopListening = useCallback(() => {
@@ -76,15 +92,9 @@ export function VoiceControl({
     setInterimTranscript('');
   }, []);
 
-  // Handle a voice command
-  const handleCommand = useCallback(async (text: string) => {
-    const intent = await parseIntent(text);
-    setCurrentIntent(intent);
-  }, []);
-
   // Confirm and execute intent
   const confirmIntent = useCallback(async () => {
-    if (!currentIntent) return;
+    if (!currentIntent || !context) return;
 
     const result = await executeIntent(currentIntent, context);
     setLastResult(result);
@@ -104,52 +114,30 @@ export function VoiceControl({
   useEffect(() => {
     return () => {
       voiceRef.current?.stop();
-      if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
     };
   }, []);
 
-  const handleMouseEnter = () => {
-    if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
-    setIsHovered(true);
+  const submitDraft = () => {
+    const text = draft.trim();
+    if (!text || unavailable) return;
+    setDraft('');
+    setTranscript(text);
+    void handleCommand(text);
   };
 
-  const handleMouseLeave = () => {
-    hoverTimeoutRef.current = setTimeout(() => setIsHovered(false), 300);
-  };
+  const composerTitle = unavailable
+    ? unavailableReason
+    : isListening
+      ? getTranslation(lang, 'voiceStopListening')
+      : getTranslation(lang, 'voiceStartCommand');
 
   return (
-    <div
-      className="fixed bottom-6 right-6 z-40"
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-    >
-      {/* Microphone Button */}
-      <button
-        onClick={isListening ? stopListening : startListening}
-        className={`w-14 h-14 rounded-full flex items-center justify-center transition-all shadow-lg ${
-          isListening
-            ? 'bg-red-500/20 border-2 border-red-500 text-red-400 animate-pulse'
-            : 'bg-cyan-500/20 border-2 border-cyan-500 text-cyan-400 hover:bg-cyan-500/30'
-        }`}
-        title={isListening
-          ? getTranslation(language as Language, 'voiceStopListening')
-          : getTranslation(language as Language, 'voiceStartCommand')}
-      >
-        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"
-          />
-        </svg>
-      </button>
-
-      {/* Waveform Animation */}
+    <div className="relative flex flex-col gap-2">
+      {/* Waveform + live transcript */}
       {isListening && (
-        <div className="absolute bottom-16 right-0 bg-background/95 border border-border/40 rounded-lg p-3 shadow-xl min-w-[200px]">
-          <div className="flex items-center gap-2 mb-2">
-            <div className="flex gap-0.5">
+        <div className="bg-background/95 border border-border/40 rounded-lg p-2.5 shadow-sm">
+          <div className="flex items-center gap-2 mb-1.5">
+            <div className="flex gap-0.5" aria-hidden="true">
               {[...Array(5)].map((_, i) => (
                 <div
                   key={i}
@@ -161,33 +149,27 @@ export function VoiceControl({
                 />
               ))}
             </div>
-            <span className="text-xs text-muted-foreground">Listening...</span>
+            <span className="text-[11px] text-muted-foreground">Listening...</span>
           </div>
 
-          {/* Interim transcript */}
           {interimTranscript && (
-            <p className="text-sm text-muted-foreground italic mb-2">
-              {interimTranscript}
-            </p>
+            <p className="text-xs text-muted-foreground italic mb-1">{interimTranscript}</p>
           )}
 
-          {/* Final transcript */}
           {transcript && !currentIntent && (
-            <p className="text-sm text-foreground mb-2">
-              "{transcript}"
-            </p>
+            <p className="text-xs text-foreground mb-1">"{transcript}"</p>
           )}
         </div>
       )}
 
       {/* Intent Confirmation Card */}
       {currentIntent && (
-        <div className="absolute bottom-16 right-0 bg-background/95 border border-border/40 rounded-lg p-4 shadow-xl w-72">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-sm font-mono font-semibold capitalize">
+        <div className="bg-background/95 border border-border/40 rounded-lg p-3 shadow-sm">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-mono font-semibold capitalize">
               {currentIntent.action}
             </span>
-            <span className={`text-xs px-2 py-0.5 rounded ${
+            <span className={`text-[10px] px-1.5 py-0.5 rounded ${
               currentIntent.confidence >= 0.7
                 ? 'bg-green-500/20 text-green-400'
                 : 'bg-amber-500/20 text-amber-400'
@@ -196,31 +178,24 @@ export function VoiceControl({
             </span>
           </div>
 
-          <p className="text-sm text-muted-foreground mb-3">
-            "{currentIntent.raw}"
-          </p>
+          <p className="text-xs text-muted-foreground mb-2">"{currentIntent.raw}"</p>
 
-          {Object.keys(currentIntent.params).length > 0 && (
-            <div className="mb-3 p-2 bg-muted/20 rounded text-xs font-mono">
-              {Object.entries(currentIntent.params).map(([key, value]) => (
-                <div key={key} className="flex justify-between">
-                  <span className="text-muted-foreground">{key}:</span>
-                  <span>{String(value)}</span>
-                </div>
-              ))}
-            </div>
+          {Object.keys(currentIntent.params ?? {}).length > 0 && (
+            <pre className="text-[10px] bg-muted/50 rounded p-2 mb-2 overflow-x-auto">
+              {JSON.stringify(currentIntent.params, null, 2)}
+            </pre>
           )}
 
           <div className="flex gap-2">
             <button
               onClick={confirmIntent}
-              className="flex-1 py-1.5 px-3 bg-cyan-500/20 border border-cyan-500/40 text-cyan-400 rounded text-xs font-mono hover:bg-cyan-500/30 transition-colors"
+              className="flex-1 px-2.5 py-1.5 text-[11px] rounded bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 hover:bg-cyan-500/30 transition-colors"
             >
               Execute
             </button>
             <button
               onClick={cancelIntent}
-              className="flex-1 py-1.5 px-3 bg-muted/20 border border-border/40 text-muted-foreground rounded text-xs font-mono hover:bg-muted/30 transition-colors"
+              className="flex-1 px-2.5 py-1.5 text-[11px] rounded bg-muted text-muted-foreground border border-border hover:bg-muted/80 transition-colors"
             >
               Cancel
             </button>
@@ -228,39 +203,92 @@ export function VoiceControl({
         </div>
       )}
 
-      {/* Last Result */}
+      {/* Last result */}
       {lastResult && !currentIntent && (
-        <div className={`absolute bottom-16 right-0 bg-background/95 border rounded-lg p-3 shadow-xl w-64 ${
-          lastResult.success
-            ? 'border-green-500/40'
-            : 'border-red-500/40'
-        }`}>
-          <div className="flex items-center gap-2 mb-1">
-            <span className={lastResult.success ? 'text-green-400' : 'text-red-400'}>
-              {lastResult.success ? '✓' : '✕'}
-            </span>
-            <span className="text-sm font-mono">{lastResult.action}</span>
+        <div
+          className={`rounded-lg p-2.5 border text-xs ${
+            lastResult.success
+              ? 'bg-green-500/10 border-green-500/40 text-green-400'
+              : 'bg-red-500/10 border-red-500/40 text-red-400'
+          }`}
+        >
+          <div className="flex items-center gap-1.5 mb-1">
+            <span>{lastResult.success ? '✓' : '✕'}</span>
+            <span className="font-semibold capitalize">{lastResult.action}</span>
           </div>
-          <p className="text-xs text-muted-foreground">{lastResult.message}</p>
+          <p className="text-[11px] opacity-90">{lastResult.message}</p>
         </div>
       )}
 
-      {/* Suggested Commands - only show on hover */}
-      {!isListening && !currentIntent && isHovered && (
-        <div className="absolute bottom-16 right-0 bg-background/95 border border-border/40 rounded-lg p-3 shadow-xl w-64">
-          <div className="text-xs text-muted-foreground mb-2">Try saying:</div>
-          <div className="space-y-1">
-            {suggestions.slice(0, 3).map((cmd, idx) => (
-              <button
-                key={idx}
-                onClick={() => handleCommand(cmd)}
-                className="block w-full text-left text-xs text-foreground/80 hover:text-foreground p-1 rounded hover:bg-muted/20 transition-colors"
-              >
-                "{cmd}"
-              </button>
-            ))}
-          </div>
+      {/* Composer: text field and microphone are two inputs for one action */}
+      <div className="flex items-center gap-1.5">
+        <input
+          type="text"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              submitDraft();
+            }
+          }}
+          disabled={unavailable}
+          placeholder={getTranslation(lang, 'chatDock.askPlaceholder')}
+          aria-label={getTranslation(lang, 'chatDock.askPlaceholder')}
+          className="flex-1 min-w-0 bg-background border border-border rounded-full px-3 py-2 text-xs font-mono text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-primary/50 disabled:opacity-50"
+        />
+        <button
+          type="button"
+          onClick={isListening ? stopListening : startListening}
+          disabled={unavailable}
+          aria-label={composerTitle}
+          title={composerTitle}
+          className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed ${
+            isListening
+              ? 'bg-red-500/20 border-2 border-red-500 text-red-400 animate-pulse'
+              : 'bg-cyan-500/20 border-2 border-cyan-500 text-cyan-400 hover:bg-cyan-500/30'
+          }`}
+        >
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"
+            />
+          </svg>
+        </button>
+      </div>
+
+      {unavailable && (
+        <p className="text-[10px] text-muted-foreground/80 leading-snug">{unavailableReason}</p>
+      )}
+
+      {/* Suggested commands — the panel is narrow, so expose them inline
+          instead of the old hover-only overlay. */}
+      {!unavailable && !currentIntent && suggestions.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {suggestions.slice(0, 3).map((command) => (
+            <button
+              key={command}
+              type="button"
+              onClick={() => {
+                setDraft(command);
+                setTranscript(command);
+                void handleCommand(command);
+              }}
+              className="text-[10px] font-mono px-1.5 py-1 border border-border/50 rounded-sm text-muted-foreground hover:text-primary hover:border-primary/30 transition-colors"
+            >
+              {command}
+            </button>
+          ))}
         </div>
+      )}
+
+      {history.length > 0 && !currentIntent && !lastResult && (
+        <p className="text-[10px] text-muted-foreground/60">
+          {history.length} command{history.length === 1 ? '' : 's'} run
+        </p>
       )}
     </div>
   );

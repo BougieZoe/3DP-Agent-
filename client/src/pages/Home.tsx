@@ -142,7 +142,6 @@ const DiagnosisPanel = lazy(() => import('@/components/DiagnosisPanel').then(m =
 const DiagnosisModal = lazy(() => import('@/components/DiagnosisModal').then(m => ({ default: m.DiagnosisModal })));
 const PrintDashboard = lazy(() => import('@/components/PrintDashboard').then(m => ({ default: m.PrintDashboard })));
 const AgentExecutionGraph = lazy(() => import('@/components/AgentExecutionGraph').then(m => ({ default: m.AgentExecutionGraph })));
-const VoiceControl = lazy(() => import('@/components/VoiceControl').then(m => ({ default: m.VoiceControl })));
 const ManufacturingTimeline = lazy(() => import('@/components/causality/ManufacturingTimeline').then(m => ({ default: m.ManufacturingTimeline })));
 const YieldPanel = lazy(() => import('@/components/YieldPanel').then(m => ({ default: m.YieldPanel })));
 
@@ -2079,7 +2078,26 @@ export default function Home() {
 
             {/* CHAT TAB — photo diagnosis lives here once a model is loaded;
                 without a model it opens via the standalone DiagnosisModal */}
-            <ChatDock language={language} />
+            <ChatDock
+              language={language}
+              voiceContext={
+                uploadedModel && voiceModel
+                  ? {
+                      model: voiceModel,
+                      analysis: unifiedAnalysis ?? null,
+                      material: materialFamily,
+                      language,
+                    }
+                  : null
+              }
+              onVoiceResult={(result) => {
+                if (result.action === 'analyze') {
+                  toast.info('Starting analysis...');
+                } else if (result.action === 'settings') {
+                  toast.success(result.message);
+                }
+              }}
+            />
             {tab === 'chat' && modelData && (
               <Suspense fallback={<div className="pt-6 text-xs font-mono text-primary animate-pulse">▋ {t('loading3d')}</div>}>
                 <div className="!-mt-5 sm:!-mt-6">
@@ -3063,26 +3081,6 @@ export default function Home() {
         onClose={() => setShowAgentGraph(false)}
         language={language}
       />
-      {uploadedModel && voiceModel && (
-        <Suspense fallback={null}>
-          <VoiceControl
-            language={language}
-            context={{
-              model: voiceModel,
-              analysis: unifiedAnalysis ?? null,
-              material: materialFamily,
-              language,
-            }}
-            onResult={(result) => {
-              if (result.action === 'analyze') {
-                toast.info('Starting analysis...');
-              } else if (result.action === 'settings') {
-                toast.success(result.message);
-              }
-            }}
-          />
-        </Suspense>
-      )}
     </div>
     </PrintPlaybackProvider>
   );
