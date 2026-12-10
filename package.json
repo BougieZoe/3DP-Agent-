@@ -5,6 +5,9 @@
   "private": true,
   "license": "UNLICENSED",
   "main": "dist-electron/main.mjs",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "vite --host",
     "dev:full": "concurrently -k -n vite,py-console -c blue,green \"vite --host\" \"cd ../3dp-agent && python3 web_console.py\"",

@@ -9,6 +9,12 @@ export interface WallThicknessHeatmapProps {
   samples: WallThicknessSample[] | null;
   visible: boolean;
   opacity?: number;
+  /**
+   * Threshold this render is colouring against. Callers pass
+   * `analysis.effectiveThresholds.wallThickness.thinWallMm` so the heat scale
+   * matches the verdict; omitting it keeps the shipped 0.8 mm assumption.
+   */
+  thinWallMm?: number;
 }
 
 /**
@@ -45,11 +51,16 @@ export function wallThicknessColor(thickness: number, thinWallMm: number, maxMm:
   return stops[stops.length - 1][1];
 }
 
-export function WallThicknessHeatmap({ geometry, samples, visible, opacity = 0.7 }: WallThicknessHeatmapProps) {
+export function WallThicknessHeatmap({
+  geometry,
+  samples,
+  visible,
+  opacity = 0.7,
+  thinWallMm = getThresholds().wallThickness.thinWallMm,
+}: WallThicknessHeatmapProps) {
   const points = useMemo(() => {
     if (!samples || samples.length === 0) return null;
 
-    const thinWallMm = getThresholds().wallThickness.thinWallMm;
     const maxMm = samples.reduce((m, s) => (s.thickness > m ? s.thickness : m), thinWallMm);
 
     const positions = new Float32Array(samples.length * 3);
@@ -73,7 +84,7 @@ export function WallThicknessHeatmap({ geometry, samples, visible, opacity = 0.7
     const bbox = new THREE.Box3().setFromBufferAttribute(geo.getAttribute('position') as THREE.BufferAttribute);
     const size = bbox.getSize(new THREE.Vector3()).length() / 160;
     return { geo, size };
-  }, [samples, geometry]);
+  }, [samples, geometry, thinWallMm]);
 
   if (!visible || !points) return null;
 

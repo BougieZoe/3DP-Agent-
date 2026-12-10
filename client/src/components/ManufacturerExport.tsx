@@ -66,7 +66,8 @@ export interface ManufacturerSpec {
   dfamNotes: string[];
 }
 
-function buildSpec(
+/** Exported for the threshold-propagation test; not part of the public surface. */
+export function buildSpec(
   analysis: UnifiedAnalysis,
   recommendations: ProcessRecommendation[],
   fileName: string,
@@ -82,11 +83,15 @@ function buildSpec(
   const s = analysis.support?.result;
   const pt = analysis.printTime?.result;
   const fgf = analysis.fgf?.result;
+  // The DFAM note must quote the threshold this analysis actually judged
+  // against. Hard-coding 0.8 mm here told the manufacturer "below 0.8 mm" while
+  // the verdict on screen used the user's own line width (e.g. 1.6 mm).
+  const thinWallMm = analysis.effectiveThresholds?.wallThickness.thinWallMm ?? 0.8;
 
   const dfamNotes: string[] = [];
 
-  if (m && m.minWallThicknessMm !== null && Number.isFinite(m.minWallThicknessMm) && m.minWallThicknessMm < 0.8) {
-    dfamNotes.push(tl('dfamNoteMinWall', { wall: m.minWallThicknessMm.toFixed(2), threshold: '0.8' }));
+  if (m && m.minWallThicknessMm !== null && Number.isFinite(m.minWallThicknessMm) && m.minWallThicknessMm < thinWallMm) {
+    dfamNotes.push(tl('dfamNoteMinWall', { wall: m.minWallThicknessMm.toFixed(2), threshold: String(thinWallMm) }));
   }
   if (m && m.overhang.severity === 'severe') {
     dfamNotes.push(tl('dfamNoteSevereOverhang'));
