@@ -8,15 +8,18 @@ import { getManifold } from './manifoldLoader';
  * `applyRepairAsync`, which needs a counterfactual suggestion produced from
  * agent markers — so a fresh upload usually had no way to thicken anything.
  *
- * This runs manifold's 3D offset directly: expand the solid by delta on every
- * surface, which adds 2·delta to wall thickness. It is a real geometric
- * operation, not a normal displacement — the result stays manifold, and the
- * caller re-analyses it so the before/after is measured, not assumed.
+ * The in-browser path is a *local* vertex offset, guided by the measured
+ * thin-wall samples: only vertices of faces thinner than the target move, each
+ * along its own normal by delta. The caller re-analyses the returned geometry,
+ * so the before/after is measured rather than assumed.
  *
- * A true solid offset is not attempted here: manifold 3.5.1 has no 3D offset,
- * and Minkowski-with-a-sphere — its mathematically correct equivalent — costs
- * ~10-23s on a 5k-triangle model (see scripts/verify-offset-feasibility.mjs
- * and the AGENTS.md record). That belongs on the bridge.
+ * A true solid offset is not available in the browser: manifold 3.5.1 exposes
+ * `offset()` on CrossSection (2D) only — `Manifold.offset` is undefined both on
+ * the prototype and on instances (verified by executing the wasm in node, see
+ * temp/manifold-probe3.mjs). Minkowski-with-a-sphere is the mathematically
+ * correct equivalent and costs ~10-23s on a 5k-triangle model (see
+ * scripts/verify-offset-feasibility.mjs and the AGENTS.md record), so a real
+ * solid offset belongs on the bridge.
  *
  * Honest limits, surfaced to the caller:
  *  - An open shell has no solid to offset; manifold will fail → we say so and
@@ -60,6 +63,13 @@ export interface ThickenResult {
   geometry: THREE.BufferGeometry;
   deltaMm: number;
   note: string;
+  /**
+   * Which offset actually produced `geometry`. Reported to the progress list
+   * so `data-method` carries the real implementation instead of null: the
+   * caller cannot infer it from the tier, because both in-browser paths are
+   * tier 'wasm'.
+   */
+  method: 'manifold-offset' | 'normal-fallback';
 }
 
 export interface ThinSample {
@@ -81,45 +91,61 @@ function localOffset(
   samples: ThinSample[],
   targetMm: number,
   delta: number,
-): { geometry: THREE.BufferGeometry; movedVertices: number } {
-  const thin = samples.filter((s) => Number.isFinite(s.thickness) && s.thickness < targetMm);
-  if (thin.length === 0) {
-    throw new Error('No thin-wall sample locations to offset — nothing to thicken here.');
-  }
+): { geometry: THREE.BufferGeometry; movedVertices: number; thinFaces: number } {
   const geo = geometry.clone();
-  if (!geo.getAttribute('normal')) geo.computeVertexNormals();
   geo.computeVertexNormals();
 
   const pos = geo.getAttribute('position');
   const nor = geo.getAttribute('normal');
-  const radius = Math.max(0.6, targetMm); // reach a little past the sample
-  const r2 = radius * radius;
+  const index = geo.getIndex();
+  const triangles = index ? index.count / 3 : pos.count / 3;
+  // `wallThicknessSamples` carries one entry per triangle, in triangle order
+  // (see analysis/wallThickness.ts: the loop pushes one sample per face). That
+  // ordering — not the sample position — is what identifies a thin face: the
+  // sample sits at the *centroid*, which on a 20 mm face is 7-9 mm away from
+  // every vertex, so the old radius test (max(0.6, 0.8) mm) selected nothing
+  // and the "thicken" returned an unchanged clone.
+  const limit = Math.min(samples.length, triangles);
   const moved = new Set<number>();
+  let thinFaces = 0;
 
-  for (const s of thin) {
-    for (let i = 0; i < pos.count; i++) {
-      if (moved.has(i)) continue;
-      const dx = pos.getX(i) - s.position.x;
-      const dy = pos.getY(i) - s.position.y;
-      const dz = pos.getZ(i) - s.position.z;
-      if (dx * dx + dy * dy + dz * dz > r2) continue;
-      moved.add(i);
-      const nx = nor.getX(i), ny = nor.getY(i), nz = nor.getZ(i);
+  for (let t = 0; t < limit; t++) {
+    const s = samples[t];
+    if (!s || !Number.isFinite(s.thickness) || s.thickness <= 0 || s.thickness >= targetMm) continue;
+    thinFaces++;
+    for (let c = 0; c < 3; c++) {
+      const vi = index ? index.getX(t * 3 + c) : t * 3 + c;
+      if (moved.has(vi)) continue;
+      moved.add(vi);
+      const nx = nor.getX(vi), ny = nor.getY(vi), nz = nor.getZ(vi);
       const len = Math.hypot(nx, ny, nz) || 1;
       pos.setXYZ(
-        i,
-        pos.getX(i) + (nx / len) * delta,
-        pos.getY(i) + (ny / len) * delta,
-        pos.getZ(i) + (nz / len) * delta,
+        vi,
+        pos.getX(vi) + (nx / len) * delta,
+        pos.getY(vi) + (ny / len) * delta,
+        pos.getZ(vi) + (nz / len) * delta,
       );
     }
   }
 
+  if (thinFaces === 0) {
+    throw new Error('No thin-wall sample locations to offset — nothing to thicken here.');
+  }
+  // A zero-vertex result is a no-op that must never be reported as a repair:
+  // every metric would come back identical and the caller would blame the
+  // measurement instead of the offset.
+  if (moved.size === 0) {
+    throw new Error(
+      `Local offset selected ${thinFaces} thin faces but no vertices to move — the mesh and the wall samples disagree.`,
+    );
+  }
+
   pos.needsUpdate = true;
+  nor.needsUpdate = true;
   geo.computeVertexNormals();
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
-  return { geometry: geo, movedVertices: moved.size };
+  return { geometry: geo, movedVertices: moved.size, thinFaces };
 }
 
 function toManifoldMesh(geo: THREE.BufferGeometry, manifold: any) {
@@ -150,6 +176,8 @@ export async function autoThicken(
   const delta = thickenDeltaMm(currentMinWallMm, targetMm);
 
   // Prefer a true solid offset when the running manifold build supports one.
+  // On manifold 3.5.1 this guard always trips (no 3D offset exists yet); it is
+  // kept so an upgrade that ships `Manifold.offset` is picked up automatically.
   try {
     const manifold = await getManifold();
     if (typeof (manifold as any)?.Manifold?.prototype?.offset !== 'function') {
@@ -166,7 +194,12 @@ export async function autoThicken(
     out.setIndex(new THREE.BufferAttribute(indices, 1));
     out.computeVertexNormals();
     out.computeBoundingBox();
-    return { geometry: out, deltaMm: delta, note: `solid offset +${delta.toFixed(2)}mm per surface` };
+    return {
+      geometry: out,
+      deltaMm: delta,
+      note: `solid offset +${delta.toFixed(2)}mm per surface`,
+      method: 'manifold-offset',
+    };
   } catch (err) {
     // Fall through to the measured, local offset. Only a genuinely unusable
     // input (no samples) is an error worth surfacing.
@@ -175,10 +208,11 @@ export async function autoThicken(
     }
   }
 
-  const { geometry: local, movedVertices } = localOffset(geometry, samples, targetMm, delta);
+  const { geometry: local, movedVertices, thinFaces } = localOffset(geometry, samples, targetMm, delta);
   return {
     geometry: local,
     deltaMm: delta,
-    note: `local thicken +${delta.toFixed(2)}mm on ${movedVertices.toLocaleString('en-US')} vertices (measured thin regions only)`,
+    note: `local thicken +${delta.toFixed(2)}mm on ${movedVertices.toLocaleString('en-US')} vertices over ${thinFaces.toLocaleString('en-US')} thin faces`,
+    method: 'normal-fallback',
   };
 }
