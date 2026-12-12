@@ -218,6 +218,26 @@ function buildDiagnosisGeometryContext(u: import('@/analysis').UnifiedAnalysis):
   return parts.length ? `Known from the uploaded 3D file: ${parts.join(', ')}.` : '';
 }
 
+/**
+ * Turns `UnifiedAnalysis.weakestConfidenceModule` into the label users already
+ * see for that measurement, so a low tier reads "wall thickness is the least
+ * certain reading" instead of dumping an internal module key. Modules with no
+ * user-facing equivalent stay unmapped on purpose.
+ */
+const WEAKEST_CONFIDENCE_MODULE_LABELS: Partial<
+  Record<
+    import('@/analysis').ConfidenceModuleKey,
+    keyof typeof import('@/lib/i18n').translations.en
+  >
+> = {
+  metrics: 'wallThicknessLabel',
+  topology: 'verdictMesh',
+  validation: 'verdictMesh',
+  support: 'cadSupport',
+  printTime: 'cadPrintTime',
+  bedFit: 'cadBedFit',
+};
+
 function unifiedToAnalysisSummary(unifiedAnalysis: import('@/analysis').UnifiedAnalysis) {
   const metrics = unifiedAnalysis.metrics.result;
   const topology = unifiedAnalysis.topology.result;
@@ -1526,6 +1546,13 @@ export default function Home() {
     key: keyof typeof import('@/lib/i18n').translations.en,
     params?: Record<string, string | number>,
   ) => getTranslation(language, key, params);
+  // Which reading to blame when the confidence tier is low. Reuses the label the
+  // rest of the bar already shows for that measurement; process-specific modules
+  // (resin / pbf / fgf …) are left unmapped so the bar says "low" with no
+  // attribution rather than naming a module the user has never seen.
+  const weakestConfidenceLabelKey = unifiedAnalysis?.weakestConfidenceModule
+    ? WEAKEST_CONFIDENCE_MODULE_LABELS[unifiedAnalysis.weakestConfidenceModule]
+    : undefined;
   // Metric display in the selected unit (analysis is always computed in mm).
   const mmPerUnit = LENGTH_UNIT_TO_MM[units];
   const unitSuffix = units === 'inch' ? 'in' : units;
@@ -2191,6 +2218,14 @@ export default function Home() {
                 level={verdictLevel}
                 verdictLabel={verdictLabel}
                 confidenceLabel={t('verdictConfidence')}
+                confidenceTierLabels={{
+                  low: t('verdictConfidenceLow'),
+                  medium: t('verdictConfidenceMedium'),
+                  high: t('verdictConfidenceHigh'),
+                }}
+                confidenceWeakestLabel={t('verdictConfidenceWeakest')}
+                confidenceWeakestModule={weakestConfidenceLabelKey ? t(weakestConfidenceLabelKey) : undefined}
+                confidenceHint={t('verdictConfidenceHint')}
                 triangleUnitLabel={t('verdictTris')}
                 contextLine={`${material.technology.toUpperCase()} · ${material.name} · ${material.overhangThreshold}° · ${unitSuffix}`}
                 moduleErrors={moduleErrors.length > 0 ? moduleErrors.map(e => ({ module: e.module, placeholder: e.placeholder })) : undefined}

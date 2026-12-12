@@ -3035,6 +3035,31 @@ export const MESSAGES = {
     ja: "信頼度",
     zh: "置信度",
   },
+  "verdictConfidenceLow": {
+    en: "low",
+    ja: "低",
+    zh: "低",
+  },
+  "verdictConfidenceMedium": {
+    en: "medium",
+    ja: "中",
+    zh: "中",
+  },
+  "verdictConfidenceHigh": {
+    en: "high",
+    ja: "高",
+    zh: "高",
+  },
+  "verdictConfidenceWeakest": {
+    en: "{module} is the least certain reading",
+    ja: "{module}の測定が最も不確か",
+    zh: "{module}的读数最不可信",
+  },
+  "verdictConfidenceHint": {
+    en: "Measurement confidence — how far to trust these readings, not a print success rate",
+    ja: "測定の信頼度 — これらの測定値をどこまで信頼できるかの目安で、印刷成功率ではありません",
+    zh: "测量可信度 — 表示这些读数有多可信，不是打印成功率",
+  },
   "verdictMinWall": {
     en: "MIN WALL",
     ja: "最小肉厚",

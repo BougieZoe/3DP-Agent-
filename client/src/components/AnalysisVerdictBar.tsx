@@ -51,12 +51,33 @@ export interface VerdictAction {
   active?: boolean;
 }
 
+/**
+ * How much to trust the readings, in words instead of a percentage.
+ *
+ * `overallConfidence` is the minimum confidence across the analysis modules and
+ * was never calibrated against real prints (see docs/design/architecture.md).
+ * Every other percentage on the page is a risk probability, so "confidence 20%"
+ * got read as "20% chance this prints" — when it actually meant "the wall
+ * thickness reading is the least certain thing we measured". Tiers carry the
+ * same information without the false precision.
+ */
+export type ConfidenceTier = 'low' | 'medium' | 'high';
+
+/** Tier cut points. Exported so the copy and the tests agree with the bar. */
+export const CONFIDENCE_TIER_THRESHOLDS = { high: 0.7, medium: 0.4 } as const;
+
+export function confidenceTier(confidence: number): ConfidenceTier {
+  if (confidence >= CONFIDENCE_TIER_THRESHOLDS.high) return 'high';
+  if (confidence >= CONFIDENCE_TIER_THRESHOLDS.medium) return 'medium';
+  return 'low';
+}
+
 export interface AnalysisVerdictBarProps {
   fileName: string;
   unitsLabel: string;
   dims: { x: number; y: number; z: number } | null;
   triangleCount: number;
-  /** 0..1 — the pipeline's own overall confidence, shown verbatim. */
+  /** 0..1 — the pipeline's own overall confidence; rendered as a tier, never as a %. */
   confidence: number | null;
   metrics: VerdictMetric[];
   /** Ranked, concrete next actions. Max 4 are rendered. */
@@ -69,6 +90,17 @@ export interface AnalysisVerdictBarProps {
   reportLabel?: string;
   /** Localized "confidence" caption; omitted hides the confidence figure. */
   confidenceLabel?: string;
+  /** Localized tier words. Defaults are English so the bar stands alone. */
+  confidenceTierLabels?: Record<ConfidenceTier, string>;
+  /**
+   * Localized "… is the least certain reading", interpolated with the weakest
+   * module. Turns a bare tier into an actionable pointer.
+   */
+  confidenceWeakestLabel?: string;
+  /** Localized name of the weakest module ("wall thickness", "support", …). */
+  confidenceWeakestModule?: string;
+  /** Localized note: this is measurement confidence, not a print success rate. */
+  confidenceHint?: string;
   /** "FDM · PLA · 50° · mm" — the assumptions this analysis ran under. */
   contextLine?: string;
   /** Localized unit words; English defaults keep the component usable alone. */
@@ -107,6 +139,13 @@ function formatCount(n: number): string {
   return n.toLocaleString('en-US');
 }
 
+/** English tier words; every caller passes localized ones through i18n. */
+const DEFAULT_TIER_LABELS: Record<ConfidenceTier, string> = {
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+};
+
 export const AnalysisVerdictBar = memo(function AnalysisVerdictBar({
   fileName,
   unitsLabel,
@@ -121,6 +160,10 @@ export const AnalysisVerdictBar = memo(function AnalysisVerdictBar({
   onOpenReport,
   reportLabel,
   confidenceLabel,
+  confidenceTierLabels = DEFAULT_TIER_LABELS,
+  confidenceWeakestLabel,
+  confidenceWeakestModule,
+  confidenceHint,
   contextLine,
   triangleUnitLabel = 'tris',
   moduleErrors,
@@ -129,6 +172,11 @@ export const AnalysisVerdictBar = memo(function AnalysisVerdictBar({
   const levelStyle = LEVEL_STYLE[level];
   // Four is the practical ceiling: mesh, thin walls, overhang, orientation.
   const shownActions = actions.slice(0, 4);
+  const confidenceText = confidence == null ? null : confidenceTierLabels[confidenceTier(confidence)];
+  const weakestSentence =
+    confidenceWeakestLabel && confidenceWeakestModule
+      ? confidenceWeakestLabel.replace('{module}', confidenceWeakestModule)
+      : null;
 
   return (
     <section
@@ -164,15 +212,24 @@ export const AnalysisVerdictBar = memo(function AnalysisVerdictBar({
             <span className="truncate">{contextLine}</span>
           </>
         )}
-        {confidence != null && confidenceLabel && (
+        {confidenceText && confidenceLabel && (
           <>
             <span aria-hidden>·</span>
-            <span className="tabular-nums">
-              {confidenceLabel} {Math.round(confidence * 100)}%
+            <span className="tabular-nums" title={confidenceHint}>
+              {confidenceLabel}: {confidenceText}
+              {weakestSentence ? ` — ${weakestSentence}` : ''}
             </span>
           </>
         )}
       </div>
+
+      {/* The confidence tier is a measurement-quality reading, not a probability.
+          Said once, in words, because the same page shows real risk percentages. */}
+      {confidenceText && confidenceLabel && confidenceHint && (
+        <p className="px-3 pb-1.5 -mt-0.5 text-[10px] font-mono leading-relaxed text-muted-foreground/40 border-b border-border/40">
+          {confidenceHint}
+        </p>
+      )}
 
       {/* The four facts that decide the verdict */}
       <dl className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-border/40">

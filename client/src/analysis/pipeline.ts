@@ -1,4 +1,4 @@
-import { moduleResult, PRINTER_PROFILES, type UnifiedAnalysis, type AnalysisModuleResult, type Confidence, type TopologyResult, type ValidationResult, type MetricsResult, type BedFitResult, type SupportResult, type PrintTimeResult, type SlicerBackedMetrics, type ModuleError } from './types';
+import { moduleResult, PRINTER_PROFILES, type UnifiedAnalysis, type AnalysisModuleResult, type Confidence, type ConfidenceModuleKey, type TopologyResult, type ValidationResult, type MetricsResult, type BedFitResult, type SupportResult, type PrintTimeResult, type SlicerBackedMetrics, type ModuleError } from './types';
 import { CONTENT, translate, type ContentLang } from '@shared/i18n/content';
 import { analyzeTopology } from './topology';
 import { validateMesh } from './validation';
@@ -516,12 +516,42 @@ export function runAnalysisPipeline(
     }
   });
 
-  const confidences = [topology, validation, metrics, scaleGuard, bedFit, support, printTime, resin, fgf, pbf, concrete, eco, loop, thermal, metal, multiMaterial, aiSuggestions, mlAnalysis]
-    .filter((m): m is NonNullable<typeof m> => m !== null)
-    .map(m => m.confidence);
-  const overallConfidence = confidences.length > 0
-    ? Math.min(...confidences) as Confidence
+  // Same modules, same order, same values as before: the aggregate is still
+  // `min(confidences)`. The pairing with the module key exists so the verdict
+  // bar can name the weakest reading; it is attribution only and never changes
+  // which value wins.
+  const confidenceModules: Array<{ key: ConfidenceModuleKey; confidence: Confidence }> = [];
+  const collectConfidence = (
+    key: ConfidenceModuleKey,
+    module: { confidence: Confidence } | null,
+  ): void => {
+    if (module) confidenceModules.push({ key, confidence: module.confidence });
+  };
+  collectConfidence('topology', topology);
+  collectConfidence('validation', validation);
+  collectConfidence('metrics', metrics);
+  collectConfidence('scaleGuard', scaleGuard);
+  collectConfidence('bedFit', bedFit);
+  collectConfidence('support', support);
+  collectConfidence('printTime', printTime);
+  collectConfidence('resin', resin);
+  collectConfidence('fgf', fgf);
+  collectConfidence('pbf', pbf);
+  collectConfidence('concrete', concrete);
+  collectConfidence('eco', eco);
+  collectConfidence('loop', loop);
+  collectConfidence('thermal', thermal);
+  collectConfidence('metal', metal);
+  collectConfidence('multiMaterial', multiMaterial);
+  collectConfidence('aiSuggestions', aiSuggestions);
+  collectConfidence('mlAnalysis', mlAnalysis);
+
+  const overallConfidence = confidenceModules.length > 0
+    ? Math.min(...confidenceModules.map(m => m.confidence)) as Confidence
     : 0.0 as Confidence;
+  const weakestConfidenceModule = confidenceModules.length > 0
+    ? confidenceModules.reduce((weakest, m) => (m.confidence < weakest.confidence ? m : weakest)).key
+    : undefined;
 
   return {
     topology,
@@ -545,6 +575,7 @@ export function runAnalysisPipeline(
     timestamp: now,
     modelFileName: fileName,
     overallConfidence,
+    ...(weakestConfidenceModule ? { weakestConfidenceModule } : {}),
     topologyProfile,
     quadFlow,
     ...(errors.length > 0 ? { errors } : {}),
