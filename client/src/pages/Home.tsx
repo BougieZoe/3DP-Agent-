@@ -41,9 +41,20 @@ import { analyzeWithTelemetry } from '@/lib/analysisProfiling';
 import { normalizeModelGeometry, fitCameraToGeometry } from '@/lib/modelNormalization';
 import { autoOrientGeometry } from '@/lib/autoOrient';
 import { createMeshFromGeometry } from '@/lib/stlLoader';
-import { runTieredRepair, type RepairOutcome } from '@/lib/repairFlow';
+import {
+  runTieredRepair,
+  type RepairOutcome,
+  type RepairProgressEvent,
+  type RepairProgressMethod,
+} from '@/lib/repairFlow';
+import { rankRepairOptions, type RepairOption } from '@/lib/repairRecommendation';
+import { useDwellingRepairProgress } from '@/lib/repairProgressDwell';
+import { resolvePolicyIdentity, type RepairPolicyIdentity } from '@/lib/repairDiff';
+import { RepairConfirmDialog } from '@/components/RepairConfirmDialog';
+import { RepairDiffTable } from '@/components/RepairDiffTable';
+import { RepairProgressPanel } from '@/components/RepairProgressPanel';
 import type { RepairMethod } from '@/lib/meshRepair';
-import type { RepairVerification } from '@/lib/repairVerification';
+import { verifyThickenRepair, type RepairVerification } from '@/lib/repairVerification';
 import { describeRepairVerification } from '@/lib/repairVerificationText';
 import { saveAnalysisRun } from '@/lib/analysisRuns';
 import { geometryToStl } from '@/lib/meshOps';
@@ -1087,6 +1098,29 @@ export default function Home() {
   const [exportedRecordId, setExportedRecordId] = useState<string | null>(null);
   const [repairVerification, setRepairVerification] = useState<RepairVerification | null>(null);
   const [repairMethod, setRepairMethod] = useState<RepairMethod | null>(null);
+  // Stage log for the running repair. Server bridge repair is a round-trip plus
+  // a full re-analysis, which is long enough that a spinner alone reads as a
+  // hang; the panel says which step is running.
+  const [repairProgress, setRepairProgress] = useState<RepairProgressEvent[]>([]);
+  // Wall-clock duration of the settled run, shown in the panel's final summary.
+  // Reset when the next run starts so a stale "012 s" never leaks across runs.
+  const [repairDurationMs, setRepairDurationMs] = useState<number | null>(null);
+  const repairStartedAtRef = useRef<number | null>(null);
+  const [repairCancelling, setRepairCancelling] = useState(false);
+  // Pacing for the stage log lives here rather than in the panel. The panel is
+  // mounted twice — inside the confirm dialog and in the sidebar — and the
+  // dialog unmounts the moment the run ends. A panel-owned queue died with it,
+  // and the sidebar's fresh instance mounted with every stage already revealed,
+  // so a two-stage repair skipped straight to the summary. One queue per run
+  // keeps both mounts in step; it resets only when the list gets shorter.
+  const repairPacing = useDwellingRepairProgress(repairProgress);
+  const repairAbortRef = useRef<AbortController | null>(null);
+  // Verdict policy of the two analyses being compared. Kept out of the snapshot
+  // because a cross-policy delta is not a delta (see repairDiff).
+  const [repairPolicyIdentity, setRepairPolicyIdentity] = useState<RepairPolicyIdentity | null>(null);
+  // The confirm dialog owns the "estimate → apply" decision; a plain button
+  // click no longer mutates the mesh without showing the cost first.
+  const [repairConfirmOpen, setRepairConfirmOpen] = useState(false);
   const repairVerificationText = useMemo(
     () => repairVerification
       ? describeRepairVerification(repairVerification, language)
@@ -1106,15 +1140,34 @@ export default function Home() {
     (RepairOutcome & { recordId: string | null }) | null
   > => {
     if (!uploadedModel) return null;
+    const controller = new AbortController();
+    repairAbortRef.current = controller;
+    setRepairProgress([]);
+    setRepairDurationMs(null);
+    const startedAt = Date.now();
+    repairStartedAtRef.current = startedAt;
+    setRepairCancelling(false);
     const outcome = await runTieredRepair(
       uploadedModel.geometry,
       uploadedModel.fileName,
       material,
       wasmSuggestionsRef.current,
       uploadedModel.unifiedAnalysis,
+      (event) => {
+        // Append-only: the panel renders arrival order, and a stage that never
+        // happened (e.g. the WASM tier after a successful bridge) must not be
+        // shown as pending forever.
+        setRepairProgress((prev) => [...prev, event]);
+      },
+      controller.signal,
     );
+    setRepairDurationMs(Date.now() - startedAt);
     setRepairVerification(outcome.verification);
     setRepairMethod(outcome.repairMethod);
+    setRepairPolicyIdentity({
+      before: resolvePolicyIdentity(uploadedModel.unifiedAnalysis),
+      after: resolvePolicyIdentity(outcome.analysis),
+    });
     const verificationText = describeRepairVerification(outcome.verification, language);
     if (!outcome.accepted) {
       toast.error(verificationText.summary);
@@ -1156,11 +1209,23 @@ export default function Home() {
     try {
       await performTieredRepair();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      // An aborted repair is a user decision, not a failure: say so instead of
+      // echoing "The operation was aborted".
+      if (err instanceof Error && err.name === 'AbortError') {
+        toast.error(getTranslation(language, 'repairProgressCancelled'));
+      } else {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
     } finally {
       setRepairing(false);
+      setRepairCancelling(false);
+      // An aborted run never reaches the assignment after the await, so stamp
+      // the duration here as a fallback; the real value wins when present.
+      setRepairDurationMs(
+        (prev) => prev ?? (repairStartedAtRef.current ? Date.now() - repairStartedAtRef.current : null),
+      );
     }
-  }, [performTieredRepair]);
+  }, [performTieredRepair, language]);
 
   const handleAutoFixExport = useCallback(async () => {
     setRepairing(true);
@@ -1175,9 +1240,19 @@ export default function Home() {
       setExportedRecordId(outcome.recordId);
       toast.success(getTranslation(language, 'repairAutoFixExported'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      if (err instanceof Error && err.name === 'AbortError') {
+        toast.error(getTranslation(language, 'repairProgressCancelled'));
+      } else {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
     } finally {
       setRepairing(false);
+      setRepairCancelling(false);
+      // An aborted run never reaches the assignment after the await, so stamp
+      // the duration here as a fallback; the real value wins when present.
+      setRepairDurationMs(
+        (prev) => prev ?? (repairStartedAtRef.current ? Date.now() - repairStartedAtRef.current : null),
+      );
     }
   }, [performTieredRepair, uploadedModel, language]);
 
@@ -1186,10 +1261,24 @@ export default function Home() {
    * the measured result rather than a promise. Open shells fail honestly and
    * point at repair.
    */
-  const handleAutoThicken = useCallback(async () => {
+  const handleAutoThicken = useCallback(async (preferredDeltaMm?: number) => {
     if (!uploadedModel) return;
     const current = uploadedModel.unifiedAnalysis?.metrics?.result?.p5WallThicknessMm ?? null;
     setRepairing(true);
+    setRepairProgress([]);
+    setRepairVerification(null);
+    setRepairDurationMs(null);
+    const startedAt = Date.now();
+    repairStartedAtRef.current = startedAt;
+    setRepairCancelling(false);
+    // The offset path used to report nothing at all, so the progress panel never
+    // mounted and the run looked like a no-op. Report the stages this path
+    // actually performs, in order, the same way runTieredRepair does.
+    const emitStage = (
+      stage: RepairProgressEvent['stage'],
+      task: RepairProgressEvent['task'],
+      extra?: Pick<RepairProgressEvent, 'method' | 'fallback'>,
+    ) => setRepairProgress((prev) => [...prev, { stage, task, step: prev.length + 1, ...extra }]);
     try {
       const samples = uploadedModel.unifiedAnalysis?.metrics?.result?.wallThicknessSamples ?? [];
 
@@ -1199,8 +1288,22 @@ export default function Home() {
       // refuses the mesh, or the part is over its triangle budget.
       let geometry: THREE.BufferGeometry;
       let note: string;
+      // Which tier actually produced the geometry, and whether the bridge was
+      // dropped on the way. Both feed the progress labels: a fallback must never
+      // be captioned as if the bridge had done the work.
+      let fallback: RepairProgressEvent['fallback'] | undefined;
+      // Which implementation actually produced the candidate. Kept here so
+      // every stage node can carry a real `data-method`: the tier alone cannot
+      // express it, because both in-browser paths are 'wasm'.
+      let offsetMethod: RepairProgressMethod = 'normal-fallback';
       try {
-        const delta = thickenDeltaMm(current, 0.8);
+        // The confirm dialog may pass the offset the ranker derived for the
+        // target wall; otherwise use the standard target.
+        const delta =
+          typeof preferredDeltaMm === 'number' && Number.isFinite(preferredDeltaMm) && preferredDeltaMm > 0
+            ? preferredDeltaMm
+            : thickenDeltaMm(current, 0.8);
+        emitStage('bridge_repair', 'server', { method: 'solid-offset' });
         const bridged = await thickenMesh(geometryToStl(uploadedModel.geometry), delta);
         // Weld before analysis: the STL round-trip splits vertices that the
         // kernel had merged, which reads as non-manifold to our analyzer.
@@ -1208,16 +1311,36 @@ export default function Home() {
         const d = bridged.diagnostics;
         note = `bridge offset +${delta.toFixed(2)}mm · ${d.inputTriangles ?? '?'} → ${d.outputTriangles ?? '?'} tris`;
       } catch (bridgeErr) {
+        fallback = bridgeErr instanceof ThickenRejected ? 'bridge-rejected' : 'bridge-absent';
         const local = await autoThicken(uploadedModel.geometry, current, 0.8, samples);
+        offsetMethod = local.method;
+        // Announced after the offset returns, because only then is the method
+        // known — and a stage labelled with the wrong method is worse than a
+        // stage that arrives a few milliseconds later.
+        emitStage('wasm_repair', 'wasm', { fallback, method: offsetMethod });
         geometry = local.geometry;
         const why = bridgeErr instanceof ThickenRejected ? `bridge: ${bridgeErr.reason}` : 'bridge unavailable';
         note = `${local.note} (${why})`;
       }
 
+      // The re-analysis *is* the verification for this path, so the verify stage
+      // is announced before it starts rather than claimed after it finished.
+      if (fallback) emitStage('wasm_verify', 'wasm', { fallback, method: offsetMethod });
+      else emitStage('bridge_verify', 'server', { method: 'solid-offset' });
       const analysis = await analyzeWithTelemetry(
         fromThreeBufferGeometry(geometry),
         { fileName: uploadedModel.fileName, material },
       );
+      setRepairPolicyIdentity({
+        before: resolvePolicyIdentity(uploadedModel.unifiedAnalysis),
+        after: resolvePolicyIdentity(analysis),
+      });
+      // Build the before/after verification the tiered path builds, and build it
+      // before deciding anything: a rejection needs the numbers more than an
+      // acceptance does. Without this the offset path ended in a toast ("no
+      // measured improvement") with no evidence of what the offset actually did.
+      const verification = verifyThickenRepair(uploadedModel.unifiedAnalysis ?? null, analysis);
+      setRepairVerification(verification);
       // Discard a change that did not measurably improve the wall — the same
       // policy the tiered repair uses. Never commit a regression.
       const afterMin = analysis.metrics?.result?.p5WallThicknessMm ?? null;
@@ -1228,6 +1351,7 @@ export default function Home() {
       // non-manifold edges, which would have shipped as a broken mesh.
       const afterWatertight = analysis.validation?.result?.isWatertight === true;
       if (!afterWatertight || !isThickenImprovement(current, afterMin)) {
+        emitStage('rejected', 'wasm', { fallback, method: offsetMethod });
         const reason = afterWatertight ? 'thicken discarded: no measured gain' : 'thicken discarded: result not watertight';
         recordVersion(uploadedModel.fileName, 'repair', analysis, reason, 'discarded');
         toast.error(afterWatertight
@@ -1237,6 +1361,7 @@ export default function Home() {
           : t('thickenNotWatertight'));
         return;
       }
+      emitStage('accepted', 'wasm', { fallback, method: offsetMethod });
       commitModel({
         ...uploadedModel,
         geometry,
@@ -1251,8 +1376,45 @@ export default function Home() {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
       setRepairing(false);
+      setRepairCancelling(false);
+      // The offset path has no abort controller, so the wall-clock fallback is
+      // the only duration the settled summary can report.
+      setRepairDurationMs(
+        (prev) => prev ?? (repairStartedAtRef.current ? Date.now() - repairStartedAtRef.current : null),
+      );
     }
   }, [uploadedModel, material, refreshMaterialRecs]);
+
+  /**
+   * Apply the option the confirm dialog returned. The dialog is the only
+   * entry point for a repair now, so this is where the chosen mechanism is
+   * dispatched — not re-derived, or a "choose other" pick could silently run
+   * the recommended one.
+   */
+  const applyRepairOption = useCallback(async (option: RepairOption) => {
+    // The dialog stays open while the repair runs: it hosts the progress panel,
+    // and closing it on click would hide the only place a long bridge repair
+    // reports to. It closes once the run settles, pass or fail.
+    try {
+      if (option.kind === 'bridge-repair') {
+        await handleRepairProcess();
+        return;
+      }
+      // Both offset options run the measured thicken path; the ranker's delta
+      // (when it has one) is honoured instead of recomputing a different target.
+      await handleAutoThicken(option.deltaMm ?? undefined);
+    } finally {
+      // Close the decision surface, but keep the stage log: the panel that the
+      // dialog hosted moves to the page with its final summary, so a rejected or
+      // sub-second repair still shows "what was tried, and how long it took".
+      setRepairConfirmOpen(false);
+    }
+  }, [handleRepairProcess, handleAutoThicken]);
+
+  const handleCancelRepair = useCallback(() => {
+    setRepairCancelling(true);
+    repairAbortRef.current?.abort();
+  }, []);
 
   const handleDownloadStl = () => {
     if (!uploadedModel) return;
@@ -1466,6 +1628,20 @@ export default function Home() {
     },
   ] : [];
 
+  // Ranked, explainable repair candidates for the current analysis. Empty when
+  // nothing measured is wrong — an empty list is what suppresses the dialog,
+  // because a repair that fixes nothing is a mutation with no upside.
+  const repairOptions: RepairOption[] = (() => {
+    if (!unifiedAnalysis) return [];
+    try {
+      return rankRepairOptions(unifiedAnalysis, wasmSuggestionsRef.current ?? []);
+    } catch {
+      // A ranker failure must not take the page down; it also must not fall
+      // back to an unverified one-click repair, so the list just stays empty.
+      return [];
+    }
+  })();
+
   const verdictActions: VerdictAction[] = (() => {
     if (!analysis || !unifiedAnalysis) return [];
     const out: VerdictAction[] = [];
@@ -1473,39 +1649,40 @@ export default function Home() {
     // Multiplying again printed "900% of sampled walls" for a 9% case.
     const pct = Math.round(analysis.wallThickness.thinWallPercentage ?? 0);
     const minMm = analysis.wallThickness.minThickness;
-    if (valid && !valid.isWatertight) {
-      // "0 boundary edges" is not a useful sentence: a mesh can fail the
-      // watertight check through non-manifold edges alone. Say which one.
-      if ((topo?.boundaryEdgeCount ?? 0) > 0) {
-        out.push({
-          text: `${t('verdictActionRepair').replace('{n}', String(topo!.boundaryEdgeCount))} · ${t('verdictRepairNow')}`,
-          active: repairing,
-          onActivate: () => { void handleRepairProcess(); },
-        });
-      } else if ((topo?.nonManifoldEdgeCount ?? 0) > 0) {
-        out.push({
-          text: `${t('verdictActionNonManifold').replace('{n}', String(topo!.nonManifoldEdgeCount))} · ${t('verdictRepairNow')}`,
-          active: repairing,
-          onActivate: () => { void handleRepairProcess(); },
-        });
+    // Repairs come from the ranker, in its order: the head is the one it judges
+    // most likely to fix the measured defect at the lowest cost. Every entry
+    // opens the confirm dialog (estimate → apply) instead of mutating the mesh
+    // on click, so the user sees the cost before anything changes.
+    for (const option of repairOptions) {
+      let text: string;
+      if (option.kind === 'bridge-repair') {
+        // "0 boundary edges" is not a useful sentence: a mesh can fail the
+        // watertight check through non-manifold edges alone. Say which one.
+        if ((topo?.boundaryEdgeCount ?? 0) > 0) {
+          text = t('verdictActionRepair').replace('{n}', String(topo!.boundaryEdgeCount));
+        } else if ((topo?.nonManifoldEdgeCount ?? 0) > 0) {
+          text = t('verdictActionNonManifold').replace('{n}', String(topo!.nonManifoldEdgeCount));
+        } else {
+          text = t('verdictActionRepairGeneric');
+        }
       } else {
-        out.push({ text: t('verdictActionRepairGeneric') });
-      }
-    } else if (topo && topo.nonManifoldEdgeCount > 0) {
-      out.push({
-        text: `${t('verdictActionNonManifold').replace('{n}', String(topo.nonManifoldEdgeCount))} · ${t('verdictRepairNow')}`,
-        active: repairing,
-        onActivate: () => { void handleRepairProcess(); },
-      });
-    }
-    if (analysis.wallThickness.status !== 'good') {
-      out.push({
-        text: `${t('verdictActionThinWall')
+        text = t('verdictActionThinWall')
           .replace('{p}', String(pct))
           .replace('{v}', String(judgedThinWallMm))
-          .replace('{min}', minMm != null ? toUnit(minMm).toFixed(3) : '—')} · ${t('verdictThickenNow')}`,
+          .replace('{min}', minMm != null ? toUnit(minMm).toFixed(3) : '—');
+      }
+      const call = option.kind === 'bridge-repair' ? t('verdictRepairNow') : t('verdictThickenNow');
+      const badge = option.recommended ? `${t('repairRecommendedBadge')} · ` : '';
+      out.push({
+        text: `${badge}${text} · ${call}`,
         active: repairing,
-        onActivate: () => { setTab('geometry'); void handleAutoThicken(); },
+        onActivate: () => {
+          // A new action retires the previous run's summary; the panel is not a
+          // permanent fixture of the page.
+          setRepairProgress([]);
+          setRepairDurationMs(null);
+          setRepairConfirmOpen(true);
+        },
       });
     }
     if (analysis.overhang.status !== 'good') {
@@ -1609,6 +1786,20 @@ export default function Home() {
       {showAPIModal && <APIKeyModal onClose={() => setShowAPIModal(false)} language={language} />}
       {showAccountModal && <AccountModal language={language} onClose={() => setShowAccountModal(false)} />}
       {showPrivacy && <PrivacyModal language={language} onClose={() => setShowPrivacy(false)} />}
+      {/* Mounted at the page root: the dialog is a decision surface, and the
+          panel it is triggered from scrolls. */}
+      {repairConfirmOpen && repairOptions.length > 0 && (
+        <RepairConfirmDialog
+          language={language}
+          options={repairOptions}
+          onClose={() => setRepairConfirmOpen(false)}
+          onApply={(option) => { void applyRepairOption(option); }}
+          progress={repairPacing}
+          running={repairing}
+          cancelling={repairCancelling}
+          onCancelRun={handleCancelRepair}
+        />
+      )}
       {showDiagnosis && (
         <DiagnosisModal
           language={language}
@@ -2383,6 +2574,22 @@ export default function Home() {
                       className="w-full py-2.5 text-xs font-mono border border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground rounded-sm transition-all">
                       {t('generateReport')}
                     </button>
+                    {/* Live stage log for repairs, and the settled summary that
+                        stays until the user dismisses it or starts another run. */}
+                    {repairProgress.length > 0 && !repairConfirmOpen && (
+                      <RepairProgressPanel
+                        language={language}
+                        progress={repairPacing}
+                        running={repairing}
+                        cancelling={repairCancelling}
+                        durationMs={repairDurationMs}
+                        onCancel={handleCancelRepair}
+                        onClose={() => {
+                          setRepairProgress([]);
+                          setRepairDurationMs(null);
+                        }}
+                      />
+                    )}
                     {repairVerification && repairVerificationText && (
                       <div
                         role="status"
@@ -2401,13 +2608,14 @@ export default function Home() {
                             {t('repairMethodLabel', { method: repairMethod })}
                           </div>
                         )}
-                        {repairVerificationText.regressions.length > 0 && (
-                          <ul className="mt-1.5 space-y-0.5">
-                            {repairVerificationText.regressions.map((message, index) => (
-                              <li key={`${repairVerification.regressions[index].code}-${index}`}>— {message}</li>
-                            ))}
-                          </ul>
-                        )}
+                        {/* Numbers, not prose: the regression/improvement text
+                            stays available for exports, but the panel compares
+                            before → after so the change is checkable. */}
+                        <RepairDiffTable
+                          language={language}
+                          verification={repairVerification}
+                          identity={repairPolicyIdentity ?? undefined}
+                        />
                       </div>
                     )}
                     <button onClick={handleRepairProcess} disabled={repairing}

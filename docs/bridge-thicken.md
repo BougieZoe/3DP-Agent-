@@ -1,7 +1,10 @@
 # Bridge thicken — interface + validation protocol
 
-Status: **worker and CLI validated; the Express route is not wired yet.**
-This document is the contract to implement against.
+Status: **worker and CLI validated; the Express route is mounted and live.**
+The route is registered at `server/index.ts:186`
+(`app.use("/api/mesh/thicken", ...amdProxy, createMeshThickenRouter())`), behind
+the same `BRIDGE_TOKEN` + rate-limit guards as the other host-side bridges.
+This document remains the contract those handlers implement against.
 
 ## Why it lives on the server
 

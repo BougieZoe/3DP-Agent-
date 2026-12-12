@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { UnifiedAnalysis } from '@/analysis/types';
-import { snapshotRepairMetrics, verifyRepair } from '../repairVerification';
+import { snapshotRepairMetrics, verifyRepair, verifyThickenRepair } from '../repairVerification';
 
 function mod<T>(result: T) {
   return { moduleName: 'x', confidence: 0.9 as never, durationMs: 1, result, explanation: '' };
@@ -128,6 +128,31 @@ describe('verifyRepair', () => {
     expect(implausible.regressions.map((r) => r.code)).toContain('volume_implausible');
   });
 
+  /**
+   * A ~0 baseline turns any division into noise: 1 mm³ / 1e-16 mm³ reads as
+   * 9363038608228014×. The gate still has to reject the change, but it must say
+   * why instead of quoting a multiple nobody can interpret.
+   */
+  it('refuses to quote a volume multiple when the baseline is effectively zero', () => {
+    const v = verifyRepair(analysis({ volume: 0 }), analysis({ volume: 1 }));
+    const regression = v.regressions.find((r) => r.code === 'volume_implausible');
+    expect(regression).toBeDefined();
+    expect(regression!.message).not.toMatch(/×/);
+    expect(regression!.message).not.toContain('9363038608228014');
+    expect(regression!.message).toContain('no ratio');
+
+    const nearZero = verifyRepair(analysis({ volume: 1e-12 }), analysis({ volume: 1 }));
+    expect(nearZero.regressions.find((r) => r.code === 'volume_implausible')!.message).not.toMatch(
+      /×/,
+    );
+  });
+
+  it('keeps the multiple (bounded) when both volumes are real', () => {
+    const v = verifyRepair(analysis({ volume: 100 }), analysis({ volume: 900 }));
+    const message = v.regressions.find((r) => r.code === 'volume_implausible')!.message;
+    expect(message).toContain('9.00×');
+  });
+
   it('rejects when the baseline is unavailable or re-analysis produced nothing', () => {
     const noBaseline = verifyRepair(null, analysis());
     expect(noBaseline.accepted).toBe(false);
@@ -159,4 +184,52 @@ describe('verifyRepair', () => {
     expect(v.improvements.map((i) => i.code)).toContain('watertight_gained');
     expect(v.regressions.map((r) => r.code)).toContain('min_wall_decreased');
   });
+/**
+ * The offset path rejected without ever building a verification, so the diff
+ * table never rendered and the only evidence was a toast reading
+ * "No measured improvement (wall 0.40 → 0.40 mm)". A rejection is exactly when
+ * the before/after numbers matter, so these pin the verdict and the codes.
+ */
+describe('verifyThickenRepair', () => {
+  it('rejects an offset that left the wall untouched and records both readings', () => {
+    const before = analysis({ minWall: 0.4, p5: 0.4, watertight: true, volume: 160 });
+    // Same wall, more volume: the offset ran, it just did not thicken anything.
+    const after = analysis({ minWall: 0.4, p5: 0.4, watertight: true, volume: 210 });
+    const verification = verifyThickenRepair(before, after);
+    expect(verification.accepted).toBe(false);
+    const codes = verification.regressions.map((r) => r.code);
+    expect(codes).toContain('no_measured_gain');
+    expect(codes).not.toContain('result_not_watertight');
+    // Both numbers must survive into the row, not just the verdict.
+    const gain = verification.regressions.find((r) => r.code === 'no_measured_gain');
+    expect(gain?.before).toBeCloseTo(0.4, 3);
+    expect(gain?.after).toBeCloseTo(0.4, 3);
+    expect(verification.summary.length).toBeGreaterThan(0);
+  });
+
+  it('rejects an offset that opened the shell', () => {
+    const before = analysis({ minWall: 0.4, p5: 0.4, watertight: true });
+    const after = analysis({ minWall: 0.4, p5: 0.45, watertight: false, boundary: 6, holes: 1 });
+    const verification = verifyThickenRepair(before, after);
+    expect(verification.accepted).toBe(false);
+    // Either code proves the shell opened; `watertight_lost` already covers the
+    // transition, `result_not_watertight` covers an offset that broke a shell the
+    // baseline never had measured as sealed.
+    const codes = verification.regressions.map((r) => r.code);
+    expect(codes.includes('result_not_watertight') || codes.includes('watertight_lost')).toBe(true);
+  });
+
+  it('accepts an offset that measurably thickened the wall and kept it sealed', () => {
+    const before = analysis({ minWall: 0.4, p5: 0.4, watertight: true });
+    const after = analysis({ minWall: 0.8, p5: 0.85, watertight: true });
+    const verification = verifyThickenRepair(before, after);
+    expect(verification.accepted).toBe(true);
+    expect(verification.regressions).toHaveLength(0);
+  });
+
+  it('refuses to accept when there is no baseline to compare against', () => {
+    const verification = verifyThickenRepair(null, analysis({ minWall: 0.8, p5: 0.85 }));
+    expect(verification.accepted).toBe(false);
+  });
+});
 });

@@ -38,7 +38,16 @@ export type RepairRegressionCode =
   | 'p5_wall_decreased'
   | 'volume_unreliable'
   | 'volume_implausible'
-  | 'empty_result';
+  | 'empty_result'
+  /**
+   * Offset-only outcomes. A structurally intact offset can still fail the one
+   * promise it makes — that the wall got thicker — and a thickened shell can
+   * come back open (the ball offset welds or duplicates faces at concavities).
+   * Both refusals are recorded here so the rejected run reports a verification
+   * instead of only a toast.
+   */
+  | 'no_measured_gain'
+  | 'result_not_watertight';
 
 export interface RepairRegression {
   code: RepairRegressionCode;
@@ -96,6 +105,25 @@ export function snapshotRepairMetrics(
 
 function fmt(n: number | null, digits = 3): string {
   return n === null ? 'unknown' : n.toFixed(digits);
+}
+
+/**
+ * Volume below this is numerically zero for a printable part (1e-6 mm³). A
+ * ratio taken against it divides by rounding noise, which is how a rejection
+ * toast ended up quoting 9363038608228014.00×.
+ */
+export const VOLUME_RATIO_NEAR_ZERO_MM3 = 1e-6;
+
+/**
+ * Format a volume ratio for humans: two decimals in the range where a ratio is
+ * meaningful, and a bound instead of a long tail outside it. The caller must
+ * have already excluded near-zero baselines — this never invents precision.
+ */
+export function formatVolumeRatio(ratio: number): string {
+  if (!Number.isFinite(ratio) || ratio <= 0) return '—';
+  if (ratio >= 1000) return '>1000';
+  if (ratio < 0.001) return '<0.001';
+  return ratio.toFixed(2);
 }
 
 /**
@@ -270,13 +298,25 @@ export function verifyRepair(
     if (
       before.volumeMm3 !== null &&
       after.volumeMm3 !== null &&
-      before.volumeMm3 > 0
+      Number.isFinite(before.volumeMm3) &&
+      Number.isFinite(after.volumeMm3)
     ) {
-      const ratio = after.volumeMm3 / before.volumeMm3;
-      if (ratio < 0.25 || ratio > 4) {
+      const comparable = before.volumeMm3 > VOLUME_RATIO_NEAR_ZERO_MM3;
+      const ratio = comparable ? after.volumeMm3 / before.volumeMm3 : null;
+      // With a near-zero baseline the ratio is pure floating-point noise: a
+      // 1e-16 baseline against a real mesh yields 10^15×, which is not a
+      // measurement of anything. Fall back to stating the two volumes and
+      // saying why no ratio is given.
+      const implausible = ratio === null
+        ? after.volumeMm3 > VOLUME_RATIO_NEAR_ZERO_MM3
+        : ratio < 0.25 || ratio > 4;
+      if (implausible) {
+        const change = `volume changed ${fmt(before.volumeMm3, 0)}→${fmt(after.volumeMm3, 0)}mm³`;
         regressions.push({
           code: 'volume_implausible',
-          message: `volume changed ${fmt(before.volumeMm3, 0)}→${fmt(after.volumeMm3, 0)}mm³ (${ratio.toFixed(2)}×)`,
+          message: ratio === null
+            ? `${change} (before-volume is effectively zero, so no ratio is meaningful)`
+            : `${change} (${formatVolumeRatio(ratio)}×)`,
           before: before.volumeMm3,
           after: after.volumeMm3,
         });
@@ -295,4 +335,72 @@ export function verifyRepair(
   }
 
   return { accepted, regressions, improvements, before, after, summary };
+}
+
+/**
+ * Same tolerance `isThickenImprovement` applies to the wall gate in
+ * autoThicken.ts. A gain smaller than this is measurement noise, not a repair.
+ */
+const THICKEN_GAIN_TOLERANCE_MM = 0.01;
+
+/**
+ * Verification for the offset (thicken) path.
+ *
+ * `verifyRepair` alone cannot settle this path: it only rejects metrics that
+ * moved the wrong way, so a mesh that measures *identically* after the offset
+ * passes it — yet nothing was repaired. It also lets an already-open shell stay
+ * open, because `watertight_lost` needs a watertight baseline.
+ *
+ * The offset path used to express both refusals as a toast and a discarded
+ * version, which left the one situation where a user most needs the numbers —
+ * a rejected repair — as the only one with no before/after table. Capturing
+ * them here means the rejected run carries a full verification, so the diff
+ * table renders with `accepted: false`.
+ */
+export function verifyThickenRepair(
+  beforeAnalysis: UnifiedAnalysis | null | undefined,
+  afterAnalysis: UnifiedAnalysis | null | undefined,
+): RepairVerification {
+  const base = verifyRepair(beforeAnalysis, afterAnalysis);
+  const regressions = [...base.regressions];
+  const { before, after } = base;
+
+  if (before && after) {
+    if (after.isWatertight !== true && !regressions.some((r) => r.code === 'watertight_lost')) {
+      regressions.push({
+        code: 'result_not_watertight',
+        message: 'thickened result is not watertight — the offset opened the shell',
+        before: before.isWatertight === true ? 1 : 0,
+        after: 0,
+      });
+    }
+
+    const beforeWall = before.p5WallThicknessMm;
+    const afterWall = after.p5WallThicknessMm;
+    const gained =
+      beforeWall !== null && afterWall !== null && afterWall > beforeWall + THICKEN_GAIN_TOLERANCE_MM;
+    if (!gained) {
+      regressions.push({
+        code: 'no_measured_gain',
+        message:
+          beforeWall !== null && afterWall !== null
+            ? `wall ${fmt(beforeWall)}→${fmt(afterWall)}mm — the offset did not thicken the wall`
+            : 'the offset produced no measurable wall thickness',
+        before: beforeWall,
+        after: afterWall,
+      });
+    }
+  }
+
+  const accepted = before !== null && after !== null && regressions.length === 0;
+  let summary: string;
+  if (!accepted) {
+    summary = `repair rejected: ${regressions.map((r) => r.message).join('; ')}`;
+  } else if (base.improvements.length > 0) {
+    summary = `repair verified: ${base.improvements.map((i) => i.message).join('; ')}`;
+  } else {
+    summary = 'repair verified: no measured regression (no key metric improved)';
+  }
+
+  return { ...base, accepted, regressions, summary };
 }
