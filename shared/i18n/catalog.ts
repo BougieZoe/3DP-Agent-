@@ -1707,6 +1707,21 @@ export const MESSAGES = {
     ja: "不明 — リスクを見積もる測定値が不足",
     zh: "未知 — 缺少可用于评估风险的测量值",
   },
+  "repairConfidenceLow": {
+    en: "low — a first-order guess from the measured area and volume",
+    ja: "低 — 測定した面積と体積からの一次近似",
+    zh: "低 — 由测得面积与体积做的一次近似",
+  },
+  "repairConfidenceMedium": {
+    en: "medium — some of the inputs this estimate leans on are measured",
+    ja: "中 — 見積もりの根拠の一部は実測値",
+    zh: "中 — 预估所依赖的输入有一部分来自实测",
+  },
+  "repairConfidenceHigh": {
+    en: "high — measured volume, measured time and the offset mechanism all line up",
+    ja: "高 — 実測体積・実測時間・オフセット機構が揃っています",
+    zh: "高 — 实测体积、实测时间与偏移机制三者吻合",
+  },
   "repairApplyRecommended": {
     en: "apply recommended repair",
     ja: "推奨修復を適用",
@@ -1920,6 +1935,11 @@ export const MESSAGES = {
     ja: "非多様体エッジ",
     zh: "非流形边",
   },
+  "repairDiffOverhangFaces": {
+    en: "overhang faces",
+    ja: "オーバーハング面",
+    zh: "悬垂面",
+  },
   "repairDiffVolume": {
     en: "volume (mm³)",
     ja: "体積 (mm³)",
@@ -1975,6 +1995,11 @@ export const MESSAGES = {
     ja: "修復を検証済み：{items}",
     zh: "修复已验证：{items}",
   },
+  "repairVerifiedWithCost": {
+    en: "repair verified: {items} — but it costs: {cost}",
+    ja: "修復を検証済み：{items} — ただし代償あり：{cost}",
+    zh: "修复已验证：{items} — 但代价是：{cost}",
+  },
   "repairRejectedWith": {
     en: "repair rejected: {items}",
     ja: "修復を拒否：{items}",
@@ -2009,6 +2034,11 @@ export const MESSAGES = {
     en: "holes {from}→{to}",
     ja: "穴 {from}→{to}",
     zh: "孔洞 {from}→{to}",
+  },
+  "repairMetricOverhang": {
+    en: "overhang faces {from}→{to} (+{added} new; add supports or re-orient)",
+    ja: "オーバーハング面 {from}→{to}（+{added} 面。サポート追加か再配向を検討）",
+    zh: "悬垂面 {from}→{to}（新增 {added} 面，建议加支撑或重新定向）",
   },
   "repairMetricMinWall": {
     en: "min wall {from}→{to}mm",

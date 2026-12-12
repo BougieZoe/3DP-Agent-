@@ -36,7 +36,13 @@ export type RepairDiffMetric =
   | 'nonManifold'
   | 'volume'
   | 'volumeReliable'
-  | 'triangles';
+  | 'triangles'
+  /**
+   * Overhang faces beyond the print threshold. Integer count, and `faces` is
+   * spelled out in the label rather than added as a unit so the row reads
+   * "overhang faces  2  4  +2" without repeating the noun twice.
+   */
+  | 'overhangFaces';
 
 export type RepairDiffStatus =
   | 'regression'
@@ -118,6 +124,14 @@ const CODE_METRIC: Record<string, RepairDiffMetric> = {
   /* A wall that did not move is reported on the wall row, not swallowed. */
   no_measured_gain: 'p5Wall',
   result_not_watertight: 'watertight',
+  /*
+   * The row this table used to be missing. hollow-box-wall04mm.stl went 2 → 4
+   * overhang faces on pass 2 (version history `overhang 4 +2`) while every row
+   * here read green, so the panel kept recommending another pass on a part that
+   * was getting harder to print. Overhang is advisory in the gate but must be
+   * loud in the table.
+   */
+  overhang_increased: 'overhangFaces',
 };
 
 interface RowSpec {
@@ -146,6 +160,11 @@ const ROW_SPECS: RowSpec[] = [
   { metric: 'holes', labelKey: 'repairDiffHoles', unit: 'count', read: (s) => num(s.holeCount), lowerIsBetter: true },
   { metric: 'boundary', labelKey: 'repairDiffBoundary', unit: 'count', read: (s) => num(s.boundaryEdgeCount), lowerIsBetter: true },
   { metric: 'nonManifold', labelKey: 'repairDiffNonManifold', unit: 'count', read: (s) => num(s.nonManifoldEdgeCount), lowerIsBetter: true },
+  // Fewer overhang faces is the better direction (they are the ones that need
+  // support). An offset grows every surface, so this row can move the wrong way
+  // while the wall rows move the right way — which is exactly the trade the
+  // table has to show, and exactly what went unreported on hollow-box.
+  { metric: 'overhangFaces', labelKey: 'repairDiffOverhangFaces', unit: 'count', read: (s) => num(s.overhangFaceCount), lowerIsBetter: true },
   // Volume used to be `lowerIsBetter: null`, i.e. "no better direction", so the
   // one row that proves an offset actually added material rendered in neutral
   // grey (+558.66 mm³ and no colour). Every repair this app offers is additive

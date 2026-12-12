@@ -150,10 +150,34 @@ describe('RepairDiffTable', () => {
       'holes',
       'boundary',
       'nonManifold',
+      // Between topology and volume: overhang is a print-side count, and it was
+      // the one missing row that let a 2 → 4 face regression go unseen.
+      'overhangFaces',
       'volume',
       'volumeReliable',
       'triangles',
     ]);
+  });
+
+  it('shows an overhang increase as a red row with the count in it', () => {
+    const { container } = render(
+      <RepairDiffTable
+        language="en"
+        identity={{ before: CURRENT_POLICY, after: CURRENT_POLICY }}
+        verification={verification({
+          before: snapshot({ overhangFaceCount: 2 }),
+          after: snapshot({ overhangFaceCount: 4 }),
+        })}
+      />,
+    );
+    const row = rowOf(container, 'overhangFaces')!;
+    expect(row.getAttribute('data-status')).toBe('regression');
+    expect(row.className).toContain('text-red-400');
+    // Arrow = direction (up), colour = verdict (bad); the count is in the row.
+    expect(row.textContent).toContain('↑');
+    expect(row.textContent).toContain('2');
+    expect(row.textContent).toContain('4');
+    expect(row.textContent).toContain('+2');
   });
 
   /**

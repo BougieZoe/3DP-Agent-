@@ -23,6 +23,7 @@ import {
   isEmptyEstimate,
   type RepairAssumptionCode,
   type RepairEstimate,
+  type RepairEstimateConfidence,
   type RepairEstimateGapCode,
   type RepairRiskLevel,
 } from '@/lib/repairEstimate';
@@ -34,6 +35,12 @@ const RISK_LABEL: Record<RepairRiskLevel, TranslationKey> = {
   medium: 'repairRiskMedium' as TranslationKey,
   high: 'repairRiskHigh' as TranslationKey,
   unknown: 'repairRiskUnknown' as TranslationKey,
+};
+
+const CONFIDENCE_LABEL: Record<RepairEstimateConfidence, TranslationKey> = {
+  low: 'repairConfidenceLow' as TranslationKey,
+  medium: 'repairConfidenceMedium' as TranslationKey,
+  high: 'repairConfidenceHigh' as TranslationKey,
 };
 
 const GAP_LABEL: Record<RepairEstimateGapCode, TranslationKey> = {
@@ -212,8 +219,8 @@ export function RepairConfirmDialog({
                         <dt className="text-muted-foreground">
                           {t('repairEstimateConfidence' as TranslationKey)}
                         </dt>
-                        <dd className="text-right tabular-nums text-foreground">
-                          {`${Math.round(estimate.confidence * 100)}%`}
+                        <dd className="text-right text-foreground">
+                          {t(CONFIDENCE_LABEL[estimate.confidenceLevel])}
                         </dd>
                       </dl>
                     ) : null}
@@ -245,8 +252,10 @@ export function RepairConfirmDialog({
                     <dt className="text-muted-foreground">
                       {t('repairEstimateConfidence' as TranslationKey)}
                     </dt>
-                    <dd className="text-right tabular-nums text-foreground">
-                      {estimate ? `${Math.round(estimate.confidence * 100)}%` : '—'}
+                    <dd className="text-right text-foreground">
+                      {estimate
+                        ? t(CONFIDENCE_LABEL[estimate.confidenceLevel])
+                        : t('repairDiffNone' as TranslationKey)}
                     </dd>
                   </dl>
                 )}

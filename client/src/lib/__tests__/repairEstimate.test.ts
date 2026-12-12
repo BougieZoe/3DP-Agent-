@@ -134,12 +134,41 @@ describe('estimateRepairCost — derived numbers', () => {
     expect(estimate!.volumeDeltaPct).toBeCloseTo(2.5, 2);
     expect(estimate!.minutesDelta).toBeCloseTo(3, 1);
     expect(estimate!.riskLevel).toBe('low');
-    // The model is first-order, so confidence must stay capped — never 1.
-    expect(estimate!.confidence).toBeGreaterThan(0);
-    expect(estimate!.confidence).toBeLessThanOrEqual(0.6);
+    // Confidence is a qualitative band, not a measured probability. This fixture
+    // has all four supports (reliable volume, measured minutes, slicer time,
+    // full-shell offset), so it earns the top band — and it must still be a band
+    // name, never a number dressed up as a measurement.
+    expect(['low', 'medium', 'high']).toContain(estimate!.confidenceLevel);
+    expect(estimate).not.toHaveProperty('confidence');
     expect(isEmptyEstimate(estimate)).toBe(false);
     expect(estimate!.assumptions.map((a) => a.code)).toContain('surface_offset_volume');
     expect(estimate!.assumptions.map((a) => a.code)).toContain('wall_gain_two_delta');
+  });
+
+  it('drops the confidence band as the measured supports go away', () => {
+    // Two supports: a reliable volume and a full-shell offset. No slicer-backed
+    // time and no measured print time, so the time side of the estimate is
+    // inferred rather than checked.
+    const backed = estimateRepairCost(
+      analysis({ printSource: 'estimate', withPrintTime: false }),
+      { kind: 'thicken', deltaMm: 0.2 },
+    );
+    expect(backed!.confidenceLevel).toBe('medium');
+
+    // No usable input at all: the honest answer is no estimate, not an estimate
+    // with a confident-looking band bolted onto it.
+    const guesswork = estimateRepairCost(
+      analysis({ printSource: 'estimate', volumeReliable: false, withPrintTime: false }),
+      { kind: 'wasm-thin-wall', deltaMm: 0.2 },
+    );
+    expect(guesswork).toBeNull();
+  });
+
+  it('reports the bottom band where nothing can be measured', () => {
+    // Bridge repair adds material whose volume is genuinely unknown, so it has
+    // no support to stand on and says so instead of quoting a small percentage.
+    const estimate = estimateRepairCost(analysis(), { kind: 'bridge-repair' });
+    expect(estimate!.confidenceLevel).toBe('low');
   });
 
   it('scales the local offset by the measured thin-area fraction', () => {

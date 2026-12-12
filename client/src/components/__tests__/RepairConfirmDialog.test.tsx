@@ -24,7 +24,7 @@ const GAP_ESTIMATE: RepairEstimate = {
   minutesDelta: null,
   volumeDeltaPct: null,
   riskLevel: 'unknown',
-  confidence: 0.15,
+  confidenceLevel: 'low',
   assumptions: [{ code: 'hole_area_unknown', params: { boundary: 49 } }],
   gaps: ['unreliable_volume', 'no_geometric_basis'],
 };
@@ -67,7 +67,10 @@ describe('RepairConfirmDialog gap branch', () => {
     expect(qualitative.textContent).toContain(getTranslation('en', 'repairEstimateRisk'));
     expect(qualitative.textContent).toContain(getTranslation('en', 'repairRiskUnknown'));
     expect(qualitative.textContent).toContain(getTranslation('en', 'repairEstimateConfidence'));
-    expect(qualitative.textContent).toContain('15%');
+    // A band, not a percentage: the old 35% was a heuristic constant and read
+    // as a measurement, so no bare percentage may reach the DOM.
+    expect(qualitative.textContent).toContain(getTranslation('en', 'repairConfidenceLow'));
+    expect(qualitative.textContent).not.toMatch(/\d+\s*%/);
 
     // Assumptions are listed even without numbers, so "hole area unknown" is
     // visible rather than implied.
@@ -102,7 +105,7 @@ describe('RepairConfirmDialog gap branch', () => {
       minutesDelta: 6,
       volumeDeltaPct: 12.5,
       riskLevel: 'low',
-      confidence: 0.5,
+      confidenceLevel: 'medium',
       assumptions: [{ code: 'surface_offset_volume', params: { delta: 0.23 } }],
       gaps: [],
     };

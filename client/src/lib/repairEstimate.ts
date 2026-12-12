@@ -30,8 +30,9 @@
  *      area of the open boundary is not in the analysis, only its edge count.
  *      We therefore report no minutes/volume delta for it at all.
  *
- * Confidence is capped at 0.6 by design: this is a first-order estimate and
- * must never be presented with the authority of a measurement.
+ * Confidence is reported as a low/medium/high band, never a percentage: this is
+ * a first-order estimate and must not be presented with the authority of a
+ * measurement. The band counts which named supports the run actually has.
  */
 
 import type { MetricsResult, PrintTimeResult, UnifiedAnalysis } from '@/analysis/types';
@@ -78,6 +79,19 @@ export interface RepairAssumption {
 
 export type RepairRiskLevel = 'low' | 'medium' | 'high' | 'unknown';
 
+/**
+ * How much weight the estimate deserves, stated as a band rather than a number.
+ *
+ * It used to be `confidence: number`, computed as 0.45 plus a few ±0.1 nudges
+ * and rendered as a bare percentage. Two real dialogs on the same part showed
+ * `35%` both times, which is the giveaway: the percentage was a heuristic
+ * constant dressed up as a measurement, and a reader cannot tell a 35% estimate
+ * from a 35%-accurate one. A band is the honest resolution of that heuristic.
+ * Deliberately NOT modelled per pass — a repair that has already run once is not
+ * "more confident", it is just more familiar.
+ */
+export type RepairEstimateConfidence = 'low' | 'medium' | 'high';
+
 export interface RepairEstimate {
   /** Baseline print time the delta is relative to (minutes), when known. */
   minutesBefore: number | null;
@@ -86,14 +100,28 @@ export interface RepairEstimate {
   /** Percent change in material volume. Positive = more material. */
   volumeDeltaPct: number | null;
   riskLevel: RepairRiskLevel;
-  /** 0..1, capped at 0.6 — an inference, not a measurement. */
-  confidence: number;
+  /** Band, not a number: an inference, not a measurement. */
+  confidenceLevel: RepairEstimateConfidence;
   assumptions: RepairAssumption[];
   /** Inputs that were missing; non-empty means part of the estimate is null. */
   gaps: RepairEstimateGapCode[];
 }
 
-const CONFIDENCE_CAP = 0.6;
+/**
+ * Map the inputs that survived to a band.
+ *
+ * Counting which supports are present is more defensible than summing weights:
+ * each term is a named fact about the run (reliable volume, a measured minutes
+ * delta, a slicer-backed time, an offset that matches the mechanism) and the
+ * band says how many of them hold. No term depends on how many passes have run.
+ */
+const CONFIDENCE_SUPPORTS = 4;
+
+function confidenceFromSupports(supports: number): RepairEstimateConfidence {
+  if (supports >= 3) return 'high';
+  if (supports === 2) return 'medium';
+  return 'low';
+}
 
 function metricsOf(analysis: UnifiedAnalysis | null | undefined): MetricsResult | null {
   const result = analysis?.metrics?.result;
@@ -187,7 +215,8 @@ export function estimateRepairCost(
       minutesDelta: null,
       volumeDeltaPct: null,
       riskLevel: 'unknown',
-      confidence: 0.15,
+      // No measured basis at all: the lowest band, not a small percentage.
+      confidenceLevel: 'low',
       assumptions,
       gaps,
     };
@@ -255,21 +284,25 @@ export function estimateRepairCost(
     gaps.push('no_wall_measurement');
   }
 
-  // Confidence: exact surface area and reliable volume are the strong inputs;
-  // a local (subset) offset and an inferred time model weaken it.
-  let confidence = 0.45;
-  if (!volumeReliable) confidence -= 0.15;
-  if (minutesDelta === null) confidence -= 0.1;
-  if (print?.source === 'slicer') confidence += 0.1;
-  if (option.kind === 'wasm-thin-wall') confidence -= 0.1;
-  confidence = Number(Math.max(0.05, Math.min(CONFIDENCE_CAP, confidence)).toFixed(2));
+  // Confidence band: count the named supports that actually hold, then read the
+  // band off that count. Surface area plus a reliable volume are what make the
+  // volume derivation first-order meaningful; a measured minutes delta and a
+  // slicer-backed time are what make the time derivation checkable rather than
+  // inferred; a full-shell offset is the case the derivation was written for,
+  // while a local thin-wall offset can miss vertices.
+  let supports = 0;
+  if (volumeReliable) supports += 1;
+  if (minutesDelta !== null) supports += 1;
+  if (print?.source === 'slicer') supports += 1;
+  if (option.kind !== 'wasm-thin-wall') supports += 1;
+  const confidenceLevel = confidenceFromSupports(Math.min(CONFIDENCE_SUPPORTS, supports));
 
   return {
     minutesBefore,
     minutesDelta,
     volumeDeltaPct,
     riskLevel,
-    confidence,
+    confidenceLevel,
     assumptions,
     gaps,
   };

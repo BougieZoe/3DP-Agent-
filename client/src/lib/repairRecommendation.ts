@@ -29,6 +29,7 @@ import type { GeometrySuggestion } from '@/components/causality/counterfactualEn
 import {
   estimateRepairCost,
   type RepairEstimate,
+  type RepairEstimateConfidence,
   type RepairOptionKind,
 } from './repairEstimate';
 
@@ -301,12 +302,21 @@ export function rankRepairOptions(
  * part a lot. Kept transparent on purpose: a ranking nobody can recompute by
  * hand is a ranking nobody can argue with.
  */
+const CONFIDENCE_WEIGHT: Record<RepairEstimateConfidence, number> = {
+  high: 0.6,
+  medium: 0.4,
+  low: 0.2,
+};
+
 function scoreOf(option: RepairOption): number {
   const estimate = option.costEstimate;
   let score = option.severity * 2;
   if (estimate) {
     score -= estimate.riskLevel === 'high' ? 0.4 : estimate.riskLevel === 'medium' ? 0.2 : 0;
-    score += estimate.confidence * 0.3;
+    // The band is what the dialog shows, so it is what the ranking uses: a
+    // weight derived from a private percentage would let the ordering disagree
+    // with the stated confidence.
+    score += CONFIDENCE_WEIGHT[estimate.confidenceLevel] * 0.3;
   }
   // An option that cannot reach the target at all (measured wall still below
   // target after the arithmetic gain) loses a notch.

@@ -25,6 +25,7 @@ interface Snap {
   volume?: number | null;
   volumeReliable?: boolean | null;
   triangles?: number | null;
+  overhangFaces?: number | null;
 }
 
 function analysis(s: Snap = {}): UnifiedAnalysis {
@@ -57,7 +58,10 @@ function analysis(s: Snap = {}): UnifiedAnalysis {
       thinWallRatio: 0,
       surfaceAreaMm2: 1000,
       boundingBoxDimensionsMm: { x: 10, y: 10, z: 10 },
-      overhang: { ratio: 0, faceCount: 0 },
+      overhang: {
+        ratio: 0,
+        faceCount: s.overhangFaces === undefined ? 0 : s.overhangFaces,
+      },
     }),
   } as unknown as UnifiedAnalysis;
 }
@@ -184,6 +188,7 @@ describe('verifyRepair', () => {
     expect(v.improvements.map((i) => i.code)).toContain('watertight_gained');
     expect(v.regressions.map((r) => r.code)).toContain('min_wall_decreased');
   });
+});
 /**
  * The offset path rejected without ever building a verification, so the diff
  * table never rendered and the only evidence was a toast reading
@@ -231,5 +236,48 @@ describe('verifyThickenRepair', () => {
     const verification = verifyThickenRepair(null, analysis({ minWall: 0.8, p5: 0.85 }));
     expect(verification.accepted).toBe(false);
   });
-});
+
+  /*
+   * The overhang cost is advisory, and this is the case that pins the asymmetry:
+   * the real hollow-box-wall04mm.stl run gained wall on every pass and also went
+   * 2 → 4 overhang faces on pass 2. Rejecting that would have thrown away a
+   * working repair, so `accepted` stays true — but the cost must be in the
+   * regressions list, otherwise the panel reads as "everything improved" and the
+   * user keeps pressing apply.
+   */
+  it('keeps an accepted repair that also added overhang faces, and reports the cost', () => {
+    const before = analysis({ minWall: 0.4, p5: 0.4, watertight: true, overhangFaces: 2 });
+    const after = analysis({ minWall: 0.63, p5: 0.63, watertight: true, overhangFaces: 4 });
+    const verification = verifyThickenRepair(before, after);
+
+    expect(verification.accepted).toBe(true);
+    const overhang = verification.regressions.find((r) => r.code === 'overhang_increased');
+    expect(overhang).toBeDefined();
+    expect(overhang?.advisory).toBe(true);
+    expect(overhang?.before).toBe(2);
+    expect(overhang?.after).toBe(4);
+    // The message has to carry the count, because the count is the evidence.
+    expect(overhang?.message).toContain('2');
+    expect(overhang?.message).toContain('4');
+    expect(overhang?.message).toMatch(/support|re-orient/i);
+    // The summary is what the toast shows: a price, never a rejection.
+    expect(verification.summary).toContain('verified');
+    expect(verification.summary).toContain('cost');
+  });
+
+  it('reports a single added overhang face — faces are integers, not noise', () => {
+    const before = analysis({ minWall: 0.4, p5: 0.4, overhangFaces: 2 });
+    const after = analysis({ minWall: 0.7, p5: 0.7, overhangFaces: 3 });
+    const verification = verifyThickenRepair(before, after);
+    expect(verification.accepted).toBe(true);
+    expect(verification.regressions.map((r) => r.code)).toContain('overhang_increased');
+  });
+
+  it('says nothing about overhang when the offset reduced it', () => {
+    const before = analysis({ minWall: 0.4, p5: 0.4, overhangFaces: 4 });
+    const after = analysis({ minWall: 0.7, p5: 0.7, overhangFaces: 2 });
+    const verification = verifyThickenRepair(before, after);
+    expect(verification.accepted).toBe(true);
+    expect(verification.regressions.map((r) => r.code)).not.toContain('overhang_increased');
+  });
 });

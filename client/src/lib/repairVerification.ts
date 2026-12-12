@@ -25,6 +25,12 @@ export interface RepairMetricsSnapshot {
   volumeMm3: number | null;
   volumeReliable: boolean | null;
   triangleCount: number | null;
+  /**
+   * Faces lying beyond the overhang threshold. Carried in the snapshot because
+   * an offset grows every surface, so it can add overhang without touching the
+   * wall — the cost the diff table used to have no row for.
+   */
+  overhangFaceCount: number | null;
 }
 
 export type RepairRegressionCode =
@@ -47,13 +53,33 @@ export type RepairRegressionCode =
    * instead of only a toast.
    */
   | 'no_measured_gain'
-  | 'result_not_watertight';
+  | 'result_not_watertight'
+  /**
+   * A cost, not a veto. See `advisory` on `RepairRegression` and the note on
+   * `verifyThickenRepair`: an offset whose wall gain succeeded can still add
+   * overhanging faces, and that has to be visible without blocking the repair.
+   */
+  | 'overhang_increased';
 
 export interface RepairRegression {
   code: RepairRegressionCode;
   message: string;
   before: number | null;
   after: number | null;
+  /**
+   * Reported, but does not reject the repair.
+   *
+   * Why the asymmetry exists: the promise a thicken repair makes is a thicker
+   * wall, measured on the wall metrics. Support cost is a *side effect* — an
+   * offset grows every surface, so a part that gained 0.23 mm of wall can also
+   * gain a few overhang faces. If that side effect rejected the run, the only
+   * repairs that succeeded would be the ones on parts with no overhang at all,
+   * and a user asking for thicker walls would be told "rejected" with no path
+   * forward. The honest treatment is to keep the repair (the wall did get
+   * thicker, which is what was asked) and state its price loudly: red row in
+   * the diff table plus this message in the result summary and toast.
+   */
+  advisory?: boolean;
 }
 
 export type RepairImprovementCode =
@@ -100,6 +126,7 @@ export function snapshotRepairMetrics(
     volumeMm3: m?.meshVolumeMm3 ?? null,
     volumeReliable: m?.volumeReliable ?? null,
     triangleCount: t?.triangleCount ?? null,
+    overhangFaceCount: m?.overhang?.faceCount ?? null,
   };
 }
 
@@ -324,17 +351,44 @@ export function verifyRepair(
     }
   }
 
-  const accepted = before !== null && after !== null && regressions.length === 0;
-  let summary: string;
-  if (!accepted) {
-    summary = `repair rejected: ${regressions.map((r) => r.message).join('; ')}`;
-  } else if (improvements.length > 0) {
-    summary = `repair verified: ${improvements.map((i) => i.message).join('; ')}`;
-  } else {
-    summary = 'repair verified: no measured regression (no key metric improved)';
-  }
+  const accepted =
+    before !== null && after !== null && blockingRegressions(regressions).length === 0;
+  const summary = summarizeVerification(accepted, regressions, improvements);
 
   return { accepted, regressions, improvements, before, after, summary };
+}
+
+/** Regressions that veto the repair; advisory ones only state its price. */
+function blockingRegressions(regressions: RepairRegression[]): RepairRegression[] {
+  return regressions.filter((regression) => regression.advisory !== true);
+}
+
+function advisoryRegressions(regressions: RepairRegression[]): RepairRegression[] {
+  return regressions.filter((regression) => regression.advisory === true);
+}
+
+/**
+ * One summary for both verification paths.
+ *
+ * An advisory regression must never be described as a rejection — it is the
+ * price of an accepted repair — but it must not disappear either, because the
+ * summary is what the toast shows and users act on it.
+ */
+function summarizeVerification(
+  accepted: boolean,
+  regressions: RepairRegression[],
+  improvements: RepairImprovement[],
+): string {
+  if (!accepted) {
+    return `repair rejected: ${blockingRegressions(regressions).map((r) => r.message).join('; ')}`;
+  }
+  const bought =
+    improvements.length > 0
+      ? improvements.map((i) => i.message).join('; ')
+      : 'no measured regression (no key metric improved)';
+  const advisory = advisoryRegressions(regressions);
+  if (advisory.length === 0) return `repair verified: ${bought}`;
+  return `repair verified: ${bought}; cost: ${advisory.map((r) => r.message).join('; ')}`;
 }
 
 /**
@@ -390,17 +444,38 @@ export function verifyThickenRepair(
         after: afterWall,
       });
     }
+
+    // Overhang is a cost, never a veto (see `RepairRegression.advisory`).
+    //
+    // The real run that motivates this: hollow-box-wall04mm.stl went 2 → 4
+    // overhang faces on pass 2 (recorded as `overhang 4 +2` in version history)
+    // while the diff table showed only min wall / p5 wall / volume improving,
+    // so the panel read as "everything got better" and kept recommending
+    // another pass. The numbers existed; the row did not. Any increase is
+    // reported — faces are integers and a single new overhanging face is a
+    // real support cost, not rounding noise, which is why there is no
+    // tolerance here while the wall gain above needs 0.01 mm.
+    const beforeOverhang = before.overhangFaceCount;
+    const afterOverhang = after.overhangFaceCount;
+    if (
+      beforeOverhang !== null &&
+      afterOverhang !== null &&
+      afterOverhang > beforeOverhang
+    ) {
+      const added = afterOverhang - beforeOverhang;
+      regressions.push({
+        code: 'overhang_increased',
+        advisory: true,
+        message: `overhang faces ${fmt(beforeOverhang, 0)}→${fmt(afterOverhang, 0)} (+${added}) — this repair added ${added} new overhanging ${added === 1 ? 'face' : 'faces'}; consider supports or re-orienting the part`,
+        before: beforeOverhang,
+        after: afterOverhang,
+      });
+    }
   }
 
-  const accepted = before !== null && after !== null && regressions.length === 0;
-  let summary: string;
-  if (!accepted) {
-    summary = `repair rejected: ${regressions.map((r) => r.message).join('; ')}`;
-  } else if (base.improvements.length > 0) {
-    summary = `repair verified: ${base.improvements.map((i) => i.message).join('; ')}`;
-  } else {
-    summary = 'repair verified: no measured regression (no key metric improved)';
-  }
+  const accepted =
+    before !== null && after !== null && blockingRegressions(regressions).length === 0;
+  const summary = summarizeVerification(accepted, regressions, base.improvements);
 
   return { ...base, accepted, regressions, summary };
 }
