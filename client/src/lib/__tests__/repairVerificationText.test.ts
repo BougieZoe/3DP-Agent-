@@ -77,4 +77,44 @@ describe('describeRepairVerification', () => {
     expect(text.title).toBe('REPAIR VERIFIED');
     expect(text.summary).toContain('no measured regression');
   });
+
+  /**
+   * The toast is the only place a rejected repair is explained, so a nonsense
+   * multiple there is worse than no multiple: 0 → 1 mm³ has no ratio.
+   */
+  it('drops the volume multiple when the baseline volume is effectively zero', () => {
+    const text = describeRepairVerification(
+      {
+        ...base,
+        accepted: false,
+        regressions: [
+          { code: 'volume_implausible', message: 'volume changed 0→1mm³', before: 0, after: 1 },
+        ],
+        before: { ...snapshot, volumeMm3: 0 },
+        after: { ...snapshot, volumeMm3: 1 },
+      },
+      'en'
+    );
+
+    expect(text.summary).not.toMatch(/×/);
+    expect(text.summary).not.toContain('9363038608228014');
+    expect(text.summary).toContain('no ratio');
+  });
+
+  it('still quotes a readable multiple when both volumes are real', () => {
+    const text = describeRepairVerification(
+      {
+        ...base,
+        accepted: false,
+        regressions: [
+          { code: 'volume_implausible', message: 'x', before: 100, after: 900 },
+        ],
+        before: { ...snapshot, volumeMm3: 100 },
+        after: { ...snapshot, volumeMm3: 900 },
+      },
+      'en'
+    );
+
+    expect(text.summary).toContain('9.00×');
+  });
 });

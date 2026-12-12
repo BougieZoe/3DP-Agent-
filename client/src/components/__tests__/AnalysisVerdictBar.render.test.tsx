@@ -70,3 +70,85 @@ describe('AnalysisVerdictBar — partial failure', () => {
     expect(container.textContent).not.toContain('confidence');
   });
 });
+
+/**
+ * "confidence 20%" sat on the same line as real risk percentages (overallRisk,
+ * suction, leak) and read as a 20% chance of a good print. `overallConfidence` is
+ * a measurement-quality score that was never calibrated against real prints, so
+ * the bar states a tier instead of a number.
+ */
+describe('AnalysisVerdictBar — confidence as a tier, not a probability', () => {
+  it('prints no percentage at all', () => {
+    const { container } = render(
+      <AnalysisVerdictBar {...base} confidence={0.2} confidenceLabel="confidence" />,
+    );
+    expect(container.textContent).toContain('confidence: low');
+    expect(container.textContent).not.toMatch(/\d+%/);
+  });
+
+  it('maps 0.7 up to high, 0.4 up to medium, and anything below 0.4 to low', () => {
+    const tierAt = (confidence: number) =>
+      render(
+        <AnalysisVerdictBar {...base} confidence={confidence} confidenceLabel="confidence" />,
+      ).container.textContent;
+
+    expect(tierAt(1)).toContain('confidence: high');
+    expect(tierAt(0.7)).toContain('confidence: high');
+    expect(tierAt(0.69)).toContain('confidence: medium');
+    expect(tierAt(0.4)).toContain('confidence: medium');
+    expect(tierAt(0.39)).toContain('confidence: low');
+    expect(tierAt(0.1)).toContain('confidence: low');
+  });
+
+  it('names the least certain reading so "low" points somewhere', () => {
+    const { container } = render(
+      <AnalysisVerdictBar
+        {...base}
+        confidence={0.2}
+        confidenceLabel="confidence"
+        confidenceWeakestLabel="{module} is the least certain reading"
+        confidenceWeakestModule="WALL THICKNESS"
+      />,
+    );
+    expect(container.textContent).toContain(
+      'confidence: low — WALL THICKNESS is the least certain reading',
+    );
+  });
+
+  it('stays quiet about attribution when the module is unknown', () => {
+    const { container } = render(
+      <AnalysisVerdictBar
+        {...base}
+        confidence={0.2}
+        confidenceLabel="confidence"
+        confidenceWeakestLabel="{module} is the least certain reading"
+      />,
+    );
+    expect(container.textContent).toContain('confidence: low');
+    expect(container.textContent).not.toContain('least certain reading');
+  });
+
+  it('says out loud that this is not a print success rate', () => {
+    const { container } = render(
+      <AnalysisVerdictBar
+        {...base}
+        confidence={0.2}
+        confidenceLabel="confidence"
+        confidenceHint="Measurement confidence — how far to trust these readings, not a print success rate"
+      />,
+    );
+    expect(container.textContent).toContain('not a print success rate');
+  });
+
+  it('drops the hint along with the figure when there is no confidence to show', () => {
+    const { container } = render(
+      <AnalysisVerdictBar
+        {...base}
+        confidence={null}
+        confidenceLabel="confidence"
+        confidenceHint="Measurement confidence — how far to trust these readings, not a print success rate"
+      />,
+    );
+    expect(container.textContent).not.toContain('not a print success rate');
+  });
+});

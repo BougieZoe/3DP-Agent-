@@ -19,6 +19,33 @@ import { getMachineModel, requireBuildVolume } from '@shared/domain/machine';
 
 export type Confidence = 0.0 | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0;
 
+/**
+ * Modules whose confidence feeds `UnifiedAnalysis.overallConfidence`. The
+ * aggregate is the minimum across these, so naming the module that produced the
+ * minimum is the difference between "confidence: low" and "wall thickness is the
+ * least certain reading" — the first is a number nobody can act on, the second
+ * points at the evidence. Keys are the pipeline's module field names.
+ */
+export type ConfidenceModuleKey =
+  | 'topology'
+  | 'validation'
+  | 'metrics'
+  | 'scaleGuard'
+  | 'bedFit'
+  | 'support'
+  | 'printTime'
+  | 'resin'
+  | 'fgf'
+  | 'pbf'
+  | 'concrete'
+  | 'eco'
+  | 'loop'
+  | 'thermal'
+  | 'metal'
+  | 'multiMaterial'
+  | 'aiSuggestions'
+  | 'mlAnalysis';
+
 export interface AnalysisModuleResult<T> {
   moduleName: string;
   confidence: Confidence;
@@ -419,6 +446,14 @@ export interface UnifiedAnalysis {
   modelFileName: string;
   /** Minimum confidence across all modules that ran successfully */
   overallConfidence: Confidence;
+  /**
+   * The module whose confidence *is* `overallConfidence` (the minimum). Added
+   * only for attribution: it never feeds back into the aggregate, so the number
+   * and its meaning are unchanged. Absent on analyses recorded before this field
+   * existed — consumers must degrade to a tier with no attribution rather than
+   * inventing a module.
+   */
+  weakestConfidenceModule?: ConfidenceModuleKey;
   /**
    * Modules that threw. Absent when every module completed. Consumers must
    * treat a placeholder module's numbers as unknown, not as zero.

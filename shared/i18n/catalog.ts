@@ -185,6 +185,11 @@ export const MESSAGES = {
     ja: "破棄",
     zh: "已丢弃",
   },
+  "history.accepted": {
+    en: "accepted",
+    ja: "採用",
+    zh: "已采用",
+  },
   "pdf.changesTitle": {
     en: "CHANGES SINCE UPLOAD",
     ja: "読込からの変更",
@@ -1525,6 +1530,461 @@ export const MESSAGES = {
     ja: "方法: {method}",
     zh: "方法：{method}",
   },
+  "repairConfirmTitle": {
+    en: "Confirm repair",
+    ja: "修復の確認",
+    zh: "确认修复",
+  },
+  "repairConfirmSubtitle": {
+    en: "This rewrites the mesh. Review the estimate first — the model is only replaced if the re-measurement passes.",
+    ja: "メッシュを書き換えます。先に推定値を確認してください。再測定に合格した場合のみモデルが置き換わります。",
+    zh: "该操作会重写网格。请先确认预估；只有在复测通过后模型才会被替换。",
+  },
+  "repairRecommendedBadge": {
+    en: "RECOMMENDED",
+    ja: "推奨",
+    zh: "推荐",
+  },
+  "repairRecommendReason": {
+    en: "why this one",
+    ja: "この方法を勧める理由",
+    zh: "推荐依据",
+  },
+  "repairEstimateHeading": {
+    en: "estimated cost",
+    ja: "推定コスト",
+    zh: "预估成本",
+  },
+  "repairEstimateMinutesDelta": {
+    en: "print time",
+    ja: "印刷時間",
+    zh: "打印时间",
+  },
+  "repairEstimateVolumeDelta": {
+    en: "material volume",
+    ja: "材料体積",
+    zh: "材料体积",
+  },
+  "repairEstimateRisk": {
+    en: "geometry risk",
+    ja: "形状リスク",
+    zh: "几何风险",
+  },
+  "repairEstimateConfidence": {
+    en: "confidence",
+    ja: "信頼度",
+    zh: "估算置信度",
+  },
+  "repairEstimateAssumptions": {
+    en: "assumptions behind these numbers",
+    ja: "この数値の前提",
+    zh: "估算依据",
+  },
+  "repairEstimateUnavailable": {
+    en: "cannot estimate",
+    ja: "推定できません",
+    zh: "无法预估",
+  },
+  "repairEstimateUnavailableHint": {
+    en: "No measured basis for this repair — the numbers would be invented, so none are shown.",
+    ja: "この修復には測定に基づく根拠がありません。数値は捏造になるため表示しません。",
+    zh: "该修复没有可依据的测量数据，编造数字没有意义，因此不显示。",
+  },
+  // A local thin-wall offset moves the wall by roughly one offset per pass, so
+  // the `→ target` number is a multi-pass goal. Reusing the bridge wording made
+  // users read "0.4 → 0.8" as "one apply gets me 0.8" and conclude the repair
+  // had failed when the first pass landed on 0.63.
+  "repairEstimateTarget": {
+    en: "target {metric}: {from} → {to} (multi-pass goal — one pass will not reach it)",
+    ja: "目標値 {metric}: {from} → {to}（複数回の実行で到達する目標。1 回では届きません）",
+    zh: "目标值 {metric}: {from} → {to}（多轮修复才能达到的目标，单轮不会达成）",
+  },
+  "repairEstimateExpected": {
+    en: "expected {metric}: {from} → {to}",
+    ja: "期待される {metric}：{from} → {to}",
+    zh: "预期 {metric}：{from} → {to}",
+  },
+  "repairGapNoAnalysis": {
+    en: "no analysis available for this model",
+    ja: "このモデルの解析結果がありません",
+    zh: "该模型没有可用的分析结果",
+  },
+  "repairGapNoMetrics": {
+    en: "the analysis carries no mesh measurements",
+    ja: "解析にメッシュ測定値が含まれていません",
+    zh: "分析结果中没有网格测量值",
+  },
+  "repairGapNoOffsetDelta": {
+    en: "no offset amount was derived for this repair",
+    ja: "この修復のオフセット量が算出できません",
+    zh: "该修复未能推导出偏移量",
+  },
+  "repairGapNoSurfaceArea": {
+    en: "surface area is missing, so added volume cannot be derived",
+    ja: "表面積がないため、増加体積を算出できません",
+    zh: "缺少表面积，无法推导增加的体积",
+  },
+  "repairGapUnreliableVolume": {
+    en: "the mesh volume is not trustworthy (open shell), so volume/time changes are withheld",
+    ja: "メッシュ体積が信頼できない（未閉鎖）ため、体積・時間の変化は表示しません",
+    zh: "网格体积不可信（未闭合），因此不给出体积与时间变化",
+  },
+  "repairGapNoPrintTime": {
+    en: "no print-time baseline, so the time delta cannot be scaled",
+    ja: "印刷時間の基準がないため、時間差分を算出できません",
+    zh: "缺少打印时间基线，无法推算时间增量",
+  },
+  "repairGapNoWallMeasurement": {
+    en: "wall thickness was not measured, so risk cannot be sized",
+    ja: "肉厚が測定されていないため、リスクを見積もれません",
+    zh: "未测得壁厚，无法评估风险",
+  },
+  "repairGapNoGeometricBasis": {
+    en: "the volume added by hole filling is not measured, so the volume and print-time changes are withheld and the risk is reported as unknown instead of being rated",
+    ja: "穴埋めで追加される体積を測定していないため、体積・印刷時間の変化は表示せず、リスクも評価せず「不明」として示します",
+    zh: "补洞新增的体积未测得，因此不显示体积与打印时间的变化，风险也只标注为未知、不给出评级",
+  },
+  "repairAssumeSurfaceOffset": {
+    en: "volume grows by surface area × offset ({areaMm2} mm² × {deltaMm} mm)",
+    ja: "体積は 表面積 × オフセット（{areaMm2} mm² × {deltaMm} mm）で増加",
+    zh: "体积按 表面积 × 偏移量（{areaMm2} mm² × {deltaMm} mm）增长",
+  },
+  // Shares are taken over measured wall samples (thinWallCount / validSamples),
+  // not over faces or surface area — saying "of the surface" made the number
+  // look wrong next to any region count that was not face-based.
+  "repairAssumeThinFraction": {
+    en: "only the thin samples are offset ({ratio} of measured wall samples)",
+    ja: "薄肉サンプルのみをオフセット（測定した肉厚サンプルの {ratio}）",
+    zh: "仅偏移薄壁采样点（占测量肉厚采样点的 {ratio}）",
+  },
+  "repairAssumeLocalOffsetUpper": {
+    en: "local offset is an upper bound — it can miss vertices the sampler flagged",
+    ja: "局所オフセットは上限値です。サンプラが検出した頂点を取りこぼす場合があります",
+    zh: "局部偏移为上限估计，可能漏掉采样标记的顶点",
+  },
+  "repairAssumeVolumeProportional": {
+    en: "print time is scaled by volume only (volume ÷ volumetric rate model)",
+    ja: "印刷時間は体積のみで按分（体積 ÷ 体積速度モデル）",
+    zh: "打印时间仅按体积线性换算（体积 ÷ 体积速率模型）",
+  },
+  "repairAssumeSlicerBacked": {
+    en: "baseline time came from a slicer ({slicerId}), then scaled by volume",
+    ja: "基準時間はスライサ（{slicerId}）由来で、体積で按分",
+    zh: "基线时间来自切片器（{slicerId}），再按体积换算",
+  },
+  "repairAssumeOverheadIgnored": {
+    en: "fixed overhead and overhang penalty are assumed unchanged (time tends to be over-estimated, never under)",
+    ja: "固定オーバーヘッドとオーバーハング加算は不変と仮定（時間は過大方向にのみずれます）",
+    zh: "固定开销与悬空惩罚假定不变（时间只会偏高，不会偏低）",
+  },
+  "repairAssumeHoleAreaUnknown": {
+    en: "hole area is unknown (only {boundary} boundary edges are measured)",
+    ja: "穴の面積は不明（測定値は境界エッジ {boundary} 本のみ）",
+    zh: "孔洞面积未知（仅测得 {boundary} 条边界边）",
+  },
+  "repairAssumeWallGain": {
+    en: "wall thickness gains twice the offset (+{gainMm} mm per wall)",
+    ja: "肉厚はオフセットの2倍増加（壁あたり +{gainMm} mm）",
+    zh: "壁厚增加两倍偏移量（每侧合计 +{gainMm} mm）",
+  },
+  "repairRiskLow": {
+    en: "low — offset is small compared with the wall",
+    ja: "低 — 肉厚に対してオフセットが小さい",
+    zh: "低 — 偏移量相对壁厚较小",
+  },
+  "repairRiskMedium": {
+    en: "medium — the part visibly grows; check fit",
+    ja: "中 — 形状が目に見えて大きくなります。嵌合を確認してください",
+    zh: "中 — 零件会明显变大，请检查装配",
+  },
+  "repairRiskHigh": {
+    en: "high — offset is comparable to the wall; dimensions will change noticeably",
+    ja: "高 — オフセットが肉厚と同程度。寸法変化が顕著です",
+    zh: "高 — 偏移量与壁厚相当，尺寸会有明显变化",
+  },
+  "repairRiskUnknown": {
+    en: "unknown — not enough measured geometry to size the risk",
+    ja: "不明 — リスクを見積もる測定値が不足",
+    zh: "未知 — 缺少可用于评估风险的测量值",
+  },
+  "repairConfidenceLow": {
+    en: "low — a first-order guess from the measured area and volume",
+    ja: "低 — 測定した面積と体積からの一次近似",
+    zh: "低 — 由测得面积与体积做的一次近似",
+  },
+  "repairConfidenceMedium": {
+    en: "medium — some of the inputs this estimate leans on are measured",
+    ja: "中 — 見積もりの根拠の一部は実測値",
+    zh: "中 — 预估所依赖的输入有一部分来自实测",
+  },
+  "repairConfidenceHigh": {
+    en: "high — measured volume, measured time and the offset mechanism all line up",
+    ja: "高 — 実測体積・実測時間・オフセット機構が揃っています",
+    zh: "高 — 实测体积、实测时间与偏移机制三者吻合",
+  },
+  "repairApplyRecommended": {
+    en: "apply recommended repair",
+    ja: "推奨修復を適用",
+    zh: "一键应用推荐修复",
+  },
+  "repairChooseOther": {
+    en: "choose another repair",
+    ja: "別の修復方法を選ぶ",
+    zh: "选择其他修复方式",
+  },
+  "repairCancel": {
+    en: "cancel",
+    ja: "キャンセル",
+    zh: "取消",
+  },
+  "repairOptionBridge": {
+    en: "bridge hole repair (server)",
+    ja: "ブリッジ補修（サーバー）",
+    zh: "服务端补洞修复",
+  },
+  "repairOptionThicken": {
+    en: "solid offset thicken (in-browser)",
+    ja: "ソリッドオフセット加厚（ブラウザ内）",
+    zh: "整体加厚（实体偏移）",
+  },
+  "repairOptionWasm": {
+    en: "local thicken on thin regions",
+    ja: "薄肉部の局所加厚",
+    zh: "局部加厚（薄壁区域）",
+  },
+  "repairRationaleClosesOpenShell": {
+    en: "the shell is not closed ({boundary} boundary edges / {holes} holes) — every measurement on it is unreliable until it is sealed",
+    ja: "シェルが閉じていません（境界エッジ {boundary} 本 / 穴 {holes} 個）。閉じるまで測定値は信頼できません",
+    zh: "网格未闭合（边界边 {boundary} 条 / 孔洞 {holes} 个），封闭前所有测量都不可信",
+  },
+  "repairRationaleNonManifold": {
+    en: "{nonManifold} non-manifold edges must be repaired before any solid offset",
+    ja: "ソリッドオフセットの前に非多様体エッジ {nonManifold} 本の修復が必要です",
+    zh: "存在 {nonManifold} 条非流形边，必须先修复才能做实体偏移",
+  },
+  "repairRationaleRaisesMinWall": {
+    en: "minimum wall is {from} mm against a {target} mm target — this offset raises it to the target",
+    ja: "最小肉厚 {from} mm は目標 {target} mm 未満です。このオフセットで目標まで上げます",
+    zh: "最小壁厚 {from} mm 低于 {target} mm 目标，该偏移可提升至目标值",
+  },
+  // `ratio` is the same thinWallRatio that feeds `repairAssumeThinFraction`, so
+  // the count and the share now describe one sample set instead of a count of
+  // suggestion positions next to an unrelated percentage.
+  "repairRationaleWasmLocal": {
+    en: "{thin} of {total} measured wall samples are thin ({ratio}); {from} mm → {target} mm target — local offset avoids growing the whole part",
+    ja: "測定した肉厚サンプル {total} 件のうち {thin} 件が薄肉（{ratio}）。{from} mm → 目標 {target} mm。局所オフセットで全体を肥大化させません",
+    zh: "测量肉厚采样点 {total} 个中有 {thin} 个偏薄（{ratio}），{from} mm → 目标 {target} mm；局部偏移不会让整体变大",
+  },
+  "repairProgressTitle": {
+    en: "repair progress",
+    ja: "修復の進行状況",
+    zh: "修复验证进度",
+  },
+  "repairProgressCancel": {
+    en: "stop repair",
+    ja: "修復を中止",
+    zh: "中断修复",
+  },
+  "repairProgressCancelling": {
+    en: "stopping after the current step…",
+    ja: "現在の工程の後に停止します…",
+    zh: "将在当前步骤后中断…",
+  },
+  "repairProgressCancelled": {
+    en: "repair stopped — the model was not changed",
+    ja: "修復を中止しました。モデルは変更されていません",
+    zh: "已中断修复，模型未被修改",
+  },
+  "repairProgressSummaryAccepted": {
+    en: "repair finished — accepted ({duration})",
+    ja: "修復が完了しました — 採用（{duration}）",
+    zh: "修复完成 — 已接受（耗时 {duration}）",
+  },
+  "repairProgressSummaryRejected": {
+    en: "repair finished — rejected, the original model was kept ({duration})",
+    ja: "修復が完了しました — 却下、元のモデルを保持（{duration}）",
+    zh: "修复完成 — 已拒绝，保留原模型（耗时 {duration}）",
+  },
+  "repairProgressSummaryStopped": {
+    en: "repair stopped before finishing ({duration})",
+    ja: "修復を完了前に中止しました（{duration}）",
+    zh: "修复未完成即被中断（耗时 {duration}）",
+  },
+  "repairProgressStagesDone": {
+    en: "{count} stages observed",
+    ja: "{count} 段階を記録",
+    zh: "共经历 {count} 个阶段",
+  },
+  "repairProgressClose": {
+    en: "close summary",
+    ja: "サマリーを閉じる",
+    zh: "关闭摘要",
+  },
+  "repairStageBridgeRepair": {
+    en: "server bridge repair",
+    ja: "サーバーブリッジ修復",
+    zh: "服务端桥接修复",
+  },
+  "repairStageBridgeVerify": {
+    en: "re-measuring result",
+    ja: "結果を再測定",
+    zh: "复测修复结果",
+  },
+  "repairStageWasmRepair": {
+    en: "local WASM offset",
+    ja: "ローカル WASM オフセット",
+    zh: "本地 WASM 偏移",
+  },
+  "repairStageWasmRepairFallback": {
+    en: "local WASM offset (fallback — server bridge unavailable)",
+    ja: "ローカル WASM オフセット（代替 — サーバーブリッジ利用不可）",
+    zh: "本地 WASM 偏移（回退 — 服务端桥接不可用）",
+  },
+  "repairStageWasmRepairFallbackRejected": {
+    en: "local WASM offset (fallback — the server bridge rejected this model)",
+    ja: "ローカル WASM オフセット（代替 — サーバーブリッジがこのモデルを拒否）",
+    zh: "本地 WASM 偏移（回退 — 服务端桥接拒绝了该模型）",
+  },
+  "repairStageWasmVerifyFallback": {
+    en: "re-measuring local result (fallback)",
+    ja: "局所結果を再測定（代替）",
+    zh: "复测局部修复结果（回退）",
+  },
+  "repairThickenNoGain": {
+    en: "the wall did not thicken measurably ({from} → {to} mm)",
+    ja: "壁厚が目立って増えていません（{from} → {to} mm）",
+    zh: "壁厚未出现可测量的增厚（{from} → {to} mm）",
+  },
+  "repairThickenNotWatertight": {
+    en: "the thickened shell is not watertight",
+    ja: "加厚後のシェルが水密ではありません",
+    zh: "加厚后的壳体不是水密体",
+  },
+  "repairStageWasmVerify": {
+    en: "re-measuring local result",
+    ja: "局所結果を再測定",
+    zh: "复测局部修复结果",
+  },
+  "repairStageAccepted": {
+    en: "verified — accepted",
+    ja: "検証済み — 採用",
+    zh: "验证通过 — 已接受",
+  },
+  "repairStageRejected": {
+    en: "measured regression — rejected",
+    ja: "測定上の後退 — 却下",
+    zh: "测到回退 — 已拒绝",
+  },
+  "repairDiffTitle": {
+    en: "before → after",
+    ja: "修復前 → 修復後",
+    zh: "修复前后对比",
+  },
+  "repairDiffMetric": {
+    en: "metric",
+    ja: "指標",
+    zh: "指标",
+  },
+  "repairDiffBefore": {
+    en: "before",
+    ja: "修復前",
+    zh: "修复前",
+  },
+  "repairDiffAfter": {
+    en: "after",
+    ja: "修復後",
+    zh: "修复后",
+  },
+  "repairDiffDelta": {
+    en: "change",
+    ja: "変化",
+    zh: "变化",
+  },
+  "repairDiffMinWall": {
+    en: "min wall",
+    ja: "最小肉厚",
+    zh: "最小壁厚",
+  },
+  "repairDiffP5Wall": {
+    en: "p5 wall",
+    ja: "p5 肉厚",
+    zh: "P5 壁厚",
+  },
+  "repairDiffThinRatio": {
+    en: "thin-wall ratio",
+    ja: "薄肉率",
+    zh: "薄壁占比",
+  },
+  "repairDiffWatertight": {
+    en: "watertight",
+    ja: "水密",
+    zh: "水密闭合",
+  },
+  "repairDiffHoles": {
+    en: "holes",
+    ja: "穴",
+    zh: "孔洞",
+  },
+  "repairDiffBoundary": {
+    en: "boundary edges",
+    ja: "境界エッジ",
+    zh: "边界边",
+  },
+  "repairDiffNonManifold": {
+    en: "non-manifold edges",
+    ja: "非多様体エッジ",
+    zh: "非流形边",
+  },
+  "repairDiffOverhangFaces": {
+    en: "overhang faces",
+    ja: "オーバーハング面",
+    zh: "悬垂面",
+  },
+  "repairDiffVolume": {
+    en: "volume (mm³)",
+    ja: "体積 (mm³)",
+    zh: "体积（mm³）",
+  },
+  "repairDiffVolumeReliable": {
+    en: "volume reliable",
+    ja: "体積の信頼性",
+    zh: "体积可信",
+  },
+  "repairDiffTriangles": {
+    en: "triangles",
+    ja: "三角形数",
+    zh: "三角面数",
+  },
+  "repairDiffNotComparable": {
+    en: "the two analyses were judged under different policy/thresholds — deltas are hidden rather than subtracted",
+    ja: "2つの解析は異なる判定ポリシー/しきい値で評価されています。差分は差し引かず非表示にします",
+    zh: "两次分析使用不同的判定策略/阈值，因此隐藏差值而不是相减",
+  },
+  "repairDiffPolicyUnknown": {
+    en: "the baseline recorded no policy identity — deltas assume the same policy",
+    ja: "基準に判定ポリシーの記録がありません。同じポリシーと仮定して差分を表示します",
+    zh: "基线未记录判定策略，差值按同一策略处理",
+  },
+  "repairDiffLegend": {
+    en: "arrows show which way the number moved (↑ rose, ↓ fell, → changed state, — unchanged); colour shows whether that is good (green) or a regression (red)",
+    ja: "矢印は数値の向き（↑ 増加、↓ 減少、→ 状態が変化、— 変化なし）、色は良し悪し（緑＝改善、赤＝後退）を示します",
+    zh: "箭头表示数值方向（↑ 增大、↓ 减小、→ 状态改变、— 持平），颜色表示好坏（绿色＝改善、红色＝回退）",
+  },
+  "repairDiffBooleanYes": {
+    en: "yes",
+    ja: "はい",
+    zh: "是",
+  },
+  "repairDiffBooleanNo": {
+    en: "no",
+    ja: "いいえ",
+    zh: "否",
+  },
+  "repairDiffNone": {
+    en: "—",
+    ja: "—",
+    zh: "—",
+  },
   "repairVerifiedNoRegression": {
     en: "repair verified: no measured regression (no key metric improved)",
     ja: "修復を検証済み：測定上の後退なし（主要指標の改善なし）",
@@ -1534,6 +1994,11 @@ export const MESSAGES = {
     en: "repair verified: {items}",
     ja: "修復を検証済み：{items}",
     zh: "修复已验证：{items}",
+  },
+  "repairVerifiedWithCost": {
+    en: "repair verified: {items} — but it costs: {cost}",
+    ja: "修復を検証済み：{items} — ただし代償あり：{cost}",
+    zh: "修复已验证：{items} — 但代价是：{cost}",
   },
   "repairRejectedWith": {
     en: "repair rejected: {items}",
@@ -1570,6 +2035,11 @@ export const MESSAGES = {
     ja: "穴 {from}→{to}",
     zh: "孔洞 {from}→{to}",
   },
+  "repairMetricOverhang": {
+    en: "overhang faces {from}→{to} (+{added} new; add supports or re-orient)",
+    ja: "オーバーハング面 {from}→{to}（+{added} 面。サポート追加か再配向を検討）",
+    zh: "悬垂面 {from}→{to}（新增 {added} 面，建议加支撑或重新定向）",
+  },
   "repairMetricMinWall": {
     en: "min wall {from}→{to}mm",
     ja: "最小肉厚 {from}→{to}mm",
@@ -1584,6 +2054,11 @@ export const MESSAGES = {
     en: "volume changed {from}→{to}mm³ ({ratio}×)",
     ja: "体積が {from}→{to}mm³ に変化（{ratio}×）",
     zh: "体积变化 {from}→{to}mm³（{ratio}×）",
+  },
+  "repairMetricVolumeNoRatio": {
+    en: "volume changed {from}→{to}mm³ (no ratio — the baseline volume is effectively zero, so any multiple would be noise)",
+    ja: "体積が {from}→{to}mm³ に変化（倍率なし：基準体積がほぼゼロのため、倍率は意味を持ちません）",
+    zh: "体积变化 {from}→{to}mm³（不给出倍率：基线体积近乎为零，倍率只是噪声）",
   },
   "repairWatertightGained": {
     en: "watertight",
@@ -2559,6 +3034,31 @@ export const MESSAGES = {
     en: "confidence",
     ja: "信頼度",
     zh: "置信度",
+  },
+  "verdictConfidenceLow": {
+    en: "low",
+    ja: "低",
+    zh: "低",
+  },
+  "verdictConfidenceMedium": {
+    en: "medium",
+    ja: "中",
+    zh: "中",
+  },
+  "verdictConfidenceHigh": {
+    en: "high",
+    ja: "高",
+    zh: "高",
+  },
+  "verdictConfidenceWeakest": {
+    en: "{module} is the least certain reading",
+    ja: "{module}の測定が最も不確か",
+    zh: "{module}的读数最不可信",
+  },
+  "verdictConfidenceHint": {
+    en: "Measurement confidence — how far to trust these readings, not a print success rate",
+    ja: "測定の信頼度 — これらの測定値をどこまで信頼できるかの目安で、印刷成功率ではありません",
+    zh: "测量可信度 — 表示这些读数有多可信，不是打印成功率",
   },
   "verdictMinWall": {
     en: "MIN WALL",
