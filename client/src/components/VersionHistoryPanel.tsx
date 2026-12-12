@@ -109,6 +109,17 @@ export function VersionHistoryPanel({ versions, onClear, onExportPdf, language }
                   {translate(CONTENT, 'history.discarded', language)}
                 </span>
               )}
+              {/*
+                A repair that survived verification is a version the user chose
+                to keep — but the row used to read exactly like an upload, so the
+                list could not prove which attempt was accepted. Discarded rows
+                were already labelled; accepted ones were not.
+              */}
+              {v.action === 'repair' && !discarded && (
+                <span className="shrink-0 rounded-sm border border-emerald-400/25 px-1 text-[9px] text-emerald-400/60">
+                  {translate(CONTENT, 'history.accepted', language)}
+                </span>
+              )}
               <span className="shrink-0 text-muted-foreground/30 tabular-nums">{timeFmt.format(v.at)}</span>
 
               <span className="min-w-0 text-muted-foreground/55">
